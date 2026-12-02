@@ -18,11 +18,24 @@ import {
   ShopQrAnalytics,
 } from '../types';
 
-const API_BASE_URL =
-  process.env.NEXT_PUBLIC_API_URL ||
-  (typeof window !== 'undefined' && window.location.hostname !== 'localhost'
-    ? 'https://api.hotelkada.com'
-    : 'http://localhost:5001');
+function getApiBaseUrl(): string {
+  if (typeof window !== 'undefined') {
+    const host = window.location.hostname;
+    if (host === 'hotelkada.com' || host.endsWith('.hotelkada.com')) {
+      return 'https://api.hotelkada.com';
+    }
+    if (host !== 'localhost' && host !== '127.0.0.1') {
+      const envUrl = process.env.NEXT_PUBLIC_API_URL;
+      if (envUrl && !envUrl.includes('scanpayeat-backend.vercel.app')) {
+        return envUrl;
+      }
+      return 'https://api.hotelkada.com';
+    }
+  }
+  return process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5001';
+}
+
+const API_BASE_URL = getApiBaseUrl();
 
 interface ApiResponse<T = any> {
   success: boolean;
@@ -51,13 +64,29 @@ export async function apiFetch<T = any>(
     headers['Authorization'] = `Bearer ${token}`;
   }
 
-  const url = `${API_BASE_URL}${endpoint.startsWith('/') ? endpoint : `/${endpoint}`}`;
+  const baseUrl = getApiBaseUrl();
+  const path = endpoint.startsWith('/') ? endpoint : `/${endpoint}`;
+  const url = `${baseUrl}${path}`;
 
-  const response = await fetch(url, {
-    ...options,
-    headers,
-    credentials: 'include', // Support cross-origin cookies
-  });
+  const controller = !options.signal ? new AbortController() : null;
+  const timeoutId = controller ? setTimeout(() => controller.abort(), 15000) : null;
+
+  let response: Response;
+  try {
+    response = await fetch(url, {
+      ...options,
+      headers,
+      credentials: 'include', // Support cross-origin cookies
+      signal: options.signal || controller?.signal,
+    });
+  } catch (err: any) {
+    if (err?.name === 'AbortError') {
+      throw new Error('Request timed out. Please check your connection and try again.');
+    }
+    throw new Error(err?.message || 'Network connection failed. Please try again.');
+  } finally {
+    if (timeoutId) clearTimeout(timeoutId);
+  }
 
   const json: ApiResponse<T> = await response.json().catch(() => ({
     success: false,
@@ -111,7 +140,7 @@ export const authApi = {
     const formData = new FormData();
     formData.append('image', file);
 
-    const response = await fetch(`${API_BASE_URL}/api/auth/upload`, {
+    const response = await fetch(`${getApiBaseUrl()}/api/auth/upload`, {
       method: 'POST',
       body: formData,
       credentials: 'include',
@@ -345,7 +374,7 @@ export const shopkeeperApi = {
       headers['Authorization'] = `Bearer ${token}`;
     }
 
-    const response = await fetch(`${API_BASE_URL}/api/shop/upload`, {
+    const response = await fetch(`${getApiBaseUrl()}/api/shop/upload`, {
       method: 'POST',
       headers,
       body: formData,
@@ -552,7 +581,8 @@ export const customerApi = {
     const headers: Record<string, string> = {};
     if (token) headers['Authorization'] = `Bearer ${token}`;
 
-    const url = `${API_BASE_URL}/api/customer/upload`;
+    const baseUrl = getApiBaseUrl();
+    const url = `${baseUrl}/api/customer/upload`;
     let response = await fetch(url, {
       method: 'POST',
       headers,
@@ -562,7 +592,7 @@ export const customerApi = {
 
     if (response.status === 404) {
       // Automatic fallback if edge cache has not yet refreshed /api/customer/upload
-      response = await fetch(`${API_BASE_URL}/api/auth/upload`, {
+      response = await fetch(`${baseUrl}/api/auth/upload`, {
         method: 'POST',
         headers,
         body: formData,

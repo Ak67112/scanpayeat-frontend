@@ -1,17 +1,27 @@
 import { io, Socket } from 'socket.io-client';
 
-const SOCKET_URL =
-  process.env.NEXT_PUBLIC_SOCKET_URL ||
-  process.env.NEXT_PUBLIC_API_URL ||
-  (typeof window !== 'undefined' && window.location.hostname !== 'localhost'
-    ? 'https://api.hotelkada.com'
-    : 'http://localhost:5001');
+function getSocketUrl(): string {
+  if (typeof window !== 'undefined') {
+    const host = window.location.hostname;
+    if (host === 'hotelkada.com' || host.endsWith('.hotelkada.com')) {
+      return 'https://api.hotelkada.com';
+    }
+    if (host !== 'localhost' && host !== '127.0.0.1') {
+      const envUrl = process.env.NEXT_PUBLIC_SOCKET_URL || process.env.NEXT_PUBLIC_API_URL;
+      if (envUrl && !envUrl.includes('scanpayeat-backend.vercel.app')) {
+        return envUrl;
+      }
+      return 'https://api.hotelkada.com';
+    }
+  }
+  return process.env.NEXT_PUBLIC_SOCKET_URL || process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5001';
+}
 
 let socket: Socket | null = null;
 
 export function getSocket(): Socket {
   if (!socket) {
-    socket = io(SOCKET_URL, {
+    socket = io(getSocketUrl(), {
       transports: ['websocket', 'polling'],
       withCredentials: true,
       autoConnect: true,
