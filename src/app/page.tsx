@@ -233,7 +233,7 @@ export default function HomePage() {
             Effortless Dining Experience
           </span>
           <h2 className="text-3xl sm:text-4xl md:text-5xl font-black text-slate-950 font-display">
-            HOW SCAN-PAY-EAT WORKS
+            HOW HOTEL KADA WORKS
           </h2>
           <p className="text-sm text-stone-600">
             Enjoy your meal in 3 simple steps without waving down waiters or standing in billing queues.
@@ -468,7 +468,7 @@ export default function HomePage() {
             MORE VALUE ON EVERY MEAL
           </h2>
           <p className="text-sm text-stone-600">
-            Scan-Pay-Eat rewards you every time you dine with coupons, milestone celebrations, and zero hidden charges.
+            Hotel Kada rewards you every time you dine with coupons, milestone celebrations, and zero hidden charges.
           </p>
         </div>
 

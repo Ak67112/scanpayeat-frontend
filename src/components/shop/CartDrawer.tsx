@@ -228,7 +228,7 @@ export default function CartDrawer({ shop }: CartDrawerProps = {}) {
           key: activeKeyId,
           amount: activeAmount,
           currency: 'INR',
-          name: 'Scan-Pay-Eat',
+          name: 'Hotel Kada',
           description: `Order #${activeOrderId} Checkout`,
           order_id: activeRzpOrderId,
           prefill: {

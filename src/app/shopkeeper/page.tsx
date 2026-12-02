@@ -608,7 +608,7 @@ export default function ShopkeeperDashboard() {
           key: activeKeyId,
           amount: activeAmount,
           currency: 'INR',
-          name: 'Scan-Pay-Eat Platform',
+          name: 'Hotel Kada',
           description: `Shopkeeper Wallet Top-up (₹${amountNum})`,
           order_id: activeOrderId,
           prefill: {
