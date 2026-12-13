@@ -9,6 +9,8 @@ interface CartContextType {
   shopSlug: string | null;
   tableNumber: string | null;
   setTableNumber: (table: string | null) => void;
+  orderType: 'DINE_IN' | 'TAKEAWAY';
+  setOrderType: (type: 'DINE_IN' | 'TAKEAWAY') => void;
   isCartOpen: boolean;
   setIsCartOpen: (open: boolean) => void;
   addToCart: (product: Product, shopId: number, shopSlug: string) => void;
@@ -27,6 +29,7 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [shopId, setShopId] = useState<number | null>(null);
   const [shopSlug, setShopSlug] = useState<string | null>(null);
   const [tableNumber, setTableNumber] = useState<string | null>(null);
+  const [orderType, setOrderType] = useState<'DINE_IN' | 'TAKEAWAY'>('DINE_IN');
   const [isCartOpen, setIsCartOpen] = useState(false);
 
   useEffect(() => {
@@ -42,6 +45,9 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
           if (parsed.tableNumber) {
             setTableNumber(String(parsed.tableNumber));
           }
+          if (parsed.orderType === 'TAKEAWAY' || parsed.orderType === 'DINE_IN') {
+            setOrderType(parsed.orderType);
+          }
         }
       } catch (e) {
         // ignore
@@ -53,12 +59,14 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
     newItems: CartItem[],
     newShopId: number | null,
     newShopSlug: string | null,
-    newTable: string | null = tableNumber
+    newTable: string | null = tableNumber,
+    newOrderType: 'DINE_IN' | 'TAKEAWAY' = orderType
   ) => {
     setItems(newItems);
     setShopId(newShopId);
     setShopSlug(newShopSlug);
     setTableNumber(newTable);
+    setOrderType(newOrderType);
     localStorage.setItem(
       'hotelkada_cart',
       JSON.stringify({
@@ -66,13 +74,19 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
         shopId: newShopId,
         shopSlug: newShopSlug,
         tableNumber: newTable,
+        orderType: newOrderType,
       })
     );
   };
 
   const updateTableNumber = (table: string | null) => {
     setTableNumber(table);
-    saveCart(items, shopId, shopSlug, table);
+    saveCart(items, shopId, shopSlug, table, orderType);
+  };
+
+  const updateOrderType = (nextType: 'DINE_IN' | 'TAKEAWAY') => {
+    setOrderType(nextType);
+    saveCart(items, shopId, shopSlug, tableNumber, nextType);
   };
 
   const addToCart = (product: Product, targetShopId: number, targetShopSlug: string) => {
@@ -146,6 +160,8 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
         shopSlug,
         tableNumber,
         setTableNumber: updateTableNumber,
+        orderType,
+        setOrderType: updateOrderType,
         isCartOpen,
         setIsCartOpen,
         addToCart,

@@ -16,20 +16,24 @@ import {
   WalletRechargeOrder,
   FoodStoryData,
   ShopQrAnalytics,
+  TableBooking,
+  TableAvailabilityItem,
 } from '../types';
 
 function getApiBaseUrl(): string {
   if (typeof window !== 'undefined') {
     const host = window.location.hostname;
+    // Use same-origin Next.js /api rewrite on hotelkada.com to eliminate CORS preflight
+    // and Safari cross-origin Load failed errors, cutting latency across all devices.
     if (host === 'hotelkada.com' || host.endsWith('.hotelkada.com')) {
-      return 'https://api.hotelkada.com';
+      return '';
     }
     if (host !== 'localhost' && host !== '127.0.0.1') {
       const envUrl = process.env.NEXT_PUBLIC_API_URL;
       if (envUrl && !envUrl.includes('scanpayeat-backend.vercel.app')) {
         return envUrl;
       }
-      return 'https://api.hotelkada.com';
+      return '';
     }
   }
   return process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5001';
@@ -183,6 +187,40 @@ export const publicApi = {
     return apiFetch<{ coupons: Coupon[] }>(`/api/public/shops/${slug}/coupons`);
   },
 
+  async getTableAvailability(slug: string, date?: string, timeSlot?: string) {
+    const qs = new URLSearchParams();
+    if (date) qs.set('date', date);
+    if (timeSlot) qs.set('timeSlot', timeSlot);
+    const query = qs.toString() ? `?${qs.toString()}` : '';
+    return apiFetch<{
+      shop: { id: number; name: string; slug: string; hasDining: boolean; tableCount: number };
+      bookingDate: string;
+      timeSlot: string | null;
+      tables: TableAvailabilityItem[];
+    }>(`/api/public/shops/${slug}/table-bookings${query}`);
+  },
+
+  async bookDiningTable(
+    slug: string,
+    data: {
+      tableNumber: number;
+      customerName: string;
+      customerPhone: string;
+      guests: number;
+      bookingDate: string;
+      timeSlot: string;
+      notes?: string;
+    }
+  ) {
+    return apiFetch<{ booking: TableBooking; shop: { id: number; name: string; slug: string } }>(
+      `/api/public/shops/${slug}/table-bookings`,
+      {
+        method: 'POST',
+        body: JSON.stringify(data),
+      }
+    );
+  },
+
   async submitPartnerEnquiry(data: {
     restaurantName: string;
     contactName: string;
@@ -220,13 +258,19 @@ export const publicApi = {
   async checkout(data: {
     shopId: number;
     tableNumber?: string;
+    orderType?: 'DINE_IN' | 'TAKEAWAY';
     items: { productId: number; quantity: number }[];
     notes?: string;
     couponCode?: string;
   }) {
     return apiFetch<{
+      payRequired?: boolean;
       orderId?: number;
       orderCode?: string;
+      tokenNumber?: string;
+      orderType?: 'DINE_IN' | 'TAKEAWAY';
+      tableNumber?: string | null;
+      paymentMethod?: 'ONLINE' | 'COUNTER';
       order?: Order;
       razorpayOrder?: {
         id: string;
@@ -450,6 +494,10 @@ export const shopkeeperApi = {
     keeperName?: string;
     keeperMobile?: string;
     keeperAvatarUrl?: string;
+    hasDining?: boolean;
+    tableCount?: number;
+    hasTakeaway?: boolean;
+    requireOnlinePayment?: boolean;
     isOrderingEnabled?: boolean;
   }) {
     return apiFetch<{ shop: Shop }>('/api/shop/profile', {
@@ -462,6 +510,38 @@ export const shopkeeperApi = {
     return apiFetch<{ isOrderingEnabled: boolean }>('/api/shop/ordering-status', {
       method: 'PATCH',
       body: JSON.stringify({ isOrderingEnabled }),
+    });
+  },
+
+  async updatePaymentMode(requireOnlinePayment: boolean) {
+    return apiFetch<{ requireOnlinePayment: boolean }>('/api/shop/payment-mode', {
+      method: 'PATCH',
+      body: JSON.stringify({ requireOnlinePayment }),
+    });
+  },
+
+  async updateTakeawayStatus(hasTakeaway: boolean) {
+    return apiFetch<{ hasTakeaway: boolean }>('/api/shop/takeaway-status', {
+      method: 'PATCH',
+      body: JSON.stringify({ hasTakeaway }),
+    });
+  },
+
+  async markOrderPaid(orderId: number) {
+    return apiFetch<{ order: Order }>(`/api/shop/orders/${orderId}/mark-paid`, {
+      method: 'PATCH',
+    });
+  },
+
+  async getTableBookings(date?: string) {
+    const query = date ? `?date=${encodeURIComponent(date)}` : '';
+    return apiFetch<{ bookings: TableBooking[] }>(`/api/shop/table-bookings${query}`);
+  },
+
+  async updateTableBookingStatus(id: number, status: 'CONFIRMED' | 'SEATED' | 'COMPLETED' | 'CANCELLED') {
+    return apiFetch<{ booking: TableBooking }>(`/api/shop/table-bookings/${id}`, {
+      method: 'PATCH',
+      body: JSON.stringify({ status }),
     });
   },
 

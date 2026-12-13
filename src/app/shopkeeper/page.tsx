@@ -4,8 +4,9 @@ import React, { useState, useEffect, useMemo } from 'react';
 import { useAuth } from '../../context/AuthContext';
 import { shopkeeperApi } from '../../lib/api';
 import { getSocket, joinShopRoom } from '../../lib/socket';
-import { Order, OrderStatus, Product, Category, ShopkeeperStats, ShopQrAnalytics } from '../../types';
+import { Order, OrderStatus, Product, Category, ShopkeeperStats, ShopQrAnalytics, TableBooking } from '../../types';
 import { useRouter } from 'next/navigation';
+import ImageCropModal from '../../components/common/ImageCropModal';
 import { encodeTableToken } from '../../lib/tableCrypto';
 import {
   ChefHat,
@@ -62,9 +63,10 @@ import {
   Key,
   Check,
   Mail,
+  Crop,
+  ShoppingBag,
 } from 'lucide-react';
 import { ShopkeeperWallet, WalletTransaction, ShopGatewaySettings, ShopTaxSettings } from '../../types';
-import ActionFeedbackModal, { ActionFeedbackData } from '../../components/ActionFeedbackModal';
 
 type TabView = 'ORDERS' | 'TABLES' | 'PRODUCTS' | 'CATEGORIES' | 'STATS' | 'DISCOUNTS' | 'PROFILE' | 'WALLET' | 'TAX_SETTINGS';
 
@@ -173,22 +175,25 @@ export default function ShopkeeperDashboard() {
     message?: string;
   } | null>(null);
 
-  // Universal Animated Feedback Popup for Create, Update, Delete & Errors
-  const [actionFeedback, setActionFeedback] = useState<ActionFeedbackData | null>(null);
+  // Lightweight non-blocking toast for routine actions & errors (replaces intrusive full-screen popup)
+  const [inlineToast, setInlineToast] = useState<{
+    id: number;
+    type: 'CREATE' | 'UPDATE' | 'DELETE' | 'ERROR';
+    title: string;
+    message?: string;
+  } | null>(null);
 
   const notifyAction = (
     type: 'CREATE' | 'UPDATE' | 'DELETE' | 'ERROR',
     title: string,
     message?: string,
-    entityName?: string
+    _entityName?: string
   ) => {
-    setActionFeedback({
-      isOpen: true,
-      type,
-      title,
-      message,
-      entityName,
-    });
+    const id = Date.now();
+    setInlineToast({ id, type, title, message });
+    setTimeout(() => {
+      setInlineToast((cur) => (cur?.id === id ? null : cur));
+    }, type === 'ERROR' ? 4500 : 2200);
   };
 
   // Shop Tax (GST) Settings State
@@ -216,6 +221,8 @@ export default function ShopkeeperDashboard() {
     ambienceImages: string[];
     hasDining?: boolean;
     tableCount?: number;
+    hasTakeaway?: boolean;
+    requireOnlinePayment?: boolean;
     isOrderingEnabled?: boolean;
   }>({
     name: '',
@@ -231,15 +238,26 @@ export default function ShopkeeperDashboard() {
     ambienceImages: [],
     hasDining: true,
     tableCount: 6,
+    hasTakeaway: true,
+    requireOnlinePayment: true,
     isOrderingEnabled: true,
   });
 
-  // Table Management State
+  // Table Management & Pre-Booking State
   const [isAddingTable, setIsAddingTable] = useState(false);
   const [tableQrUrlMode, setTableQrUrlMode] = useState<'STANDARD' | 'HIDE_SHOPNAME'>('STANDARD');
+  const [tableBookings, setTableBookings] = useState<TableBooking[]>([]);
+  const [updatingBookingId, setUpdatingBookingId] = useState<number | null>(null);
 
-  // Kitchen Ordering Live Toggle State
+  // Dish Image Cropper Modal State
+  const [cropTargetFile, setCropTargetFile] = useState<File | null>(null);
+  const [cropTargetIsEdit, setCropTargetIsEdit] = useState(false);
+
+  // Kitchen Ordering, Pay Mode & Takeaway Live Toggle States
   const [isTogglingOrdering, setIsTogglingOrdering] = useState(false);
+  const [isTogglingPaymentMode, setIsTogglingPaymentMode] = useState(false);
+  const [isTogglingTakeaway, setIsTogglingTakeaway] = useState(false);
+  const [markingPaidOrderId, setMarkingPaidOrderId] = useState<number | null>(null);
 
   // Shopkeeper Table QR Code & Standee Modal State
   const [showQrModal, setShowQrModal] = useState(false);
@@ -285,6 +303,82 @@ export default function ShopkeeperDashboard() {
       notifyAction('ERROR', 'Failed to update ordering status', err.message || 'Network error');
     } finally {
       setIsTogglingOrdering(false);
+    }
+  };
+
+  const handleTogglePaymentMode = async () => {
+    const currentMode = shopProfile.requireOnlinePayment !== false;
+    const nextMode = !currentMode;
+    setIsTogglingPaymentMode(true);
+    try {
+      await shopkeeperApi.updatePaymentMode(nextMode);
+      setShopProfile((prev) => ({ ...prev, requireOnlinePayment: nextMode }));
+      notifyAction(
+        'UPDATE',
+        nextMode ? 'Pay Before Token ON' : 'Pay Before Token OFF',
+        nextMode
+          ? 'Customers must pay online before a token is issued.'
+          : 'Instant token issued immediately; customers can pay at counter/table.'
+      );
+    } catch (err: any) {
+      notifyAction('ERROR', 'Failed to update payment mode', err.message || 'Network error');
+    } finally {
+      setIsTogglingPaymentMode(false);
+    }
+  };
+
+  const handleToggleTakeaway = async () => {
+    const currentMode = shopProfile.hasTakeaway !== false;
+    const nextMode = !currentMode;
+    setIsTogglingTakeaway(true);
+    try {
+      await shopkeeperApi.updateTakeawayStatus(nextMode);
+      setShopProfile((prev) => ({ ...prev, hasTakeaway: nextMode }));
+      notifyAction(
+        'UPDATE',
+        nextMode ? 'Food Takeaway Enabled' : 'Food Takeaway Disabled',
+        nextMode ? 'Takeaway pickup orders are now enabled for diners.' : 'Takeaway orders disabled.'
+      );
+    } catch (err: any) {
+      notifyAction('ERROR', 'Failed to update takeaway setting', err.message || 'Network error');
+    } finally {
+      setIsTogglingTakeaway(false);
+    }
+  };
+
+  const handleMarkOrderPaid = async (orderId: number) => {
+    setMarkingPaidOrderId(orderId);
+    try {
+      await shopkeeperApi.markOrderPaid(orderId);
+      setOrders((prev) =>
+        prev.map((o) => (o.id === orderId ? { ...o, paymentStatus: 'PAID' } : o))
+      );
+      setSelectedReceiptOrder((prev) =>
+        prev && prev.id === orderId ? { ...prev, paymentStatus: 'PAID' } : prev
+      );
+      notifyAction('UPDATE', 'Payment Collected', `Order #${orderId} marked as PAID`);
+    } catch (err: any) {
+      notifyAction('ERROR', 'Failed to mark order paid', err.message || 'Could not update payment');
+    } finally {
+      setMarkingPaidOrderId(null);
+    }
+  };
+
+  const handleUpdateBookingStatus = async (
+    bookingId: number,
+    status: 'CONFIRMED' | 'SEATED' | 'COMPLETED' | 'CANCELLED'
+  ) => {
+    setUpdatingBookingId(bookingId);
+    try {
+      await shopkeeperApi.updateTableBookingStatus(bookingId, status);
+      setTableBookings((prev) =>
+        prev.map((b) => (b.id === bookingId ? { ...b, status } : b))
+      );
+      notifyAction('UPDATE', `Booking ${status}`, `Table booking #${bookingId} updated`);
+    } catch (err: any) {
+      notifyAction('ERROR', 'Failed to update booking', err.message || 'Network error');
+    } finally {
+      setUpdatingBookingId(null);
     }
   };
   const [keeperProfile, setKeeperProfile] = useState<{
@@ -424,15 +518,28 @@ export default function ShopkeeperDashboard() {
   const [deleteCatTarget, setDeleteCatTarget] = useState<Category | null>(null);
   const [isDeletingCat, setIsDeletingCat] = useState(false);
 
-  const handleImageUpload = async (e: React.ChangeEvent<HTMLInputElement>, isEdit = false) => {
+  const handleImageUpload = (e: React.ChangeEvent<HTMLInputElement>, isEdit = false) => {
     const file = e.target.files?.[0];
     if (!file) return;
+    e.target.value = '';
 
-    if (file.size > 5 * 1024 * 1024) {
-      if (isEdit) setEditUploadError('Image size must be less than 5MB');
-      else setUploadError('Image size must be less than 5MB');
+    if (file.size > 10 * 1024 * 1024) {
+      if (isEdit) setEditUploadError('Image size must be less than 10MB');
+      else setUploadError('Image size must be less than 10MB');
       return;
     }
+
+    if (isEdit) setEditUploadError('');
+    else setUploadError('');
+
+    // Open interactive Crop & Center Food modal before uploading to Cloudinary
+    setCropTargetIsEdit(isEdit);
+    setCropTargetFile(file);
+  };
+
+  const handleCroppedImageUpload = async (croppedFile: File) => {
+    const isEdit = cropTargetIsEdit;
+    setCropTargetFile(null);
 
     if (isEdit) {
       setIsUploadingEditImage(true);
@@ -443,12 +550,13 @@ export default function ShopkeeperDashboard() {
     }
 
     try {
-      const uploadedUrl = await shopkeeperApi.uploadImage(file);
+      const uploadedUrl = await shopkeeperApi.uploadImage(croppedFile);
       if (isEdit) {
         setEditProdImage(uploadedUrl);
       } else {
         setNewProdImage(uploadedUrl);
       }
+      notifyAction('UPDATE', 'Cropped Dish Photo Uploaded', 'Food image centered and saved');
     } catch (err: any) {
       const msg = err.message || 'Failed to upload image to Cloudinary';
       if (isEdit) setEditUploadError(msg);
@@ -480,6 +588,7 @@ export default function ShopkeeperDashboard() {
         walletRes,
         taxRes,
         qrRes,
+        bookingsRes,
       ] = await Promise.all([
         shopkeeperApi.getOrders().catch(() => ({ orders: [] })),
         shopkeeperApi.getProducts().catch(() => ({ products: [] })),
@@ -491,6 +600,7 @@ export default function ShopkeeperDashboard() {
         shopkeeperApi.getWallet().catch(() => ({ wallet: null, transactions: [] })),
         shopkeeperApi.getTaxSettings().catch(() => null),
         shopkeeperApi.getQrAnalytics().catch(() => null),
+        shopkeeperApi.getTableBookings().catch(() => ({ bookings: [] })),
       ]);
 
       const incomingCats = Array.isArray(catsRes) ? catsRes : (catsRes?.categories || []);
@@ -527,6 +637,10 @@ export default function ShopkeeperDashboard() {
         setQrAnalytics(qrRes);
       }
 
+      if (bookingsRes?.bookings) {
+        setTableBookings(bookingsRes.bookings);
+      }
+
       if (profileRes?.shop) {
         setShopProfile({
           name: profileRes.shop.name || '',
@@ -542,6 +656,8 @@ export default function ShopkeeperDashboard() {
           ambienceImages: profileRes.shop.ambienceImages || [],
           hasDining: profileRes.shop.hasDining !== undefined ? Boolean(profileRes.shop.hasDining) : true,
           tableCount: profileRes.shop.tableCount !== undefined ? Number(profileRes.shop.tableCount) : 6,
+          hasTakeaway: profileRes.shop.hasTakeaway !== undefined ? Boolean(profileRes.shop.hasTakeaway) : true,
+          requireOnlinePayment: profileRes.shop.requireOnlinePayment !== undefined ? Boolean(profileRes.shop.requireOnlinePayment) : true,
           isOrderingEnabled: profileRes.shop.isOrderingEnabled !== false,
         });
       }
@@ -923,9 +1039,8 @@ export default function ShopkeeperDashboard() {
     socket.on('new_order', handleNewOrder);
     socket.on('order_status_updated', handleStatusUpdated);
 
-    // Background sync: poll latest orders and stats every 10 seconds
-    // Pauses automatically if the tab is minimized or hidden to save database connections
-    const pollInterval = setInterval(async () => {
+    // Background sync: poll latest orders and stats every 3.5 seconds for near-instant KDS updates on Vercel
+    const syncLatestOrders = async () => {
       if (typeof document !== 'undefined' && document.hidden) {
         return;
       }
@@ -940,15 +1055,22 @@ export default function ShopkeeperDashboard() {
 
         if (Array.isArray(incomingOrders) && incomingOrders.length > 0) {
           setOrders((currentOrders) => {
-            // Only trigger kitchen alerts for orders that are PAID and were not previously notified as paid!
-            const freshlyPaidOrders = incomingOrders.filter((o: any) => {
-              if (o.paymentStatus !== 'PAID') return false;
+            // Trigger "New Order Placed" popup for any newly PAID order OR instant-token Pay-at-Counter order
+            const freshlyPlacedOrders = incomingOrders.filter((o: any) => {
+              const isConfirmedOrPaid =
+                o.paymentStatus === 'PAID' ||
+                (o.paymentMethod === 'COUNTER' && Boolean(o.tokenNumber));
+              if (!isConfirmedOrPaid) return false;
               const existing = currentOrders.find((c) => c.id === o.id);
-              return !existing || existing.paymentStatus !== 'PAID';
+              return (
+                !existing ||
+                (existing.paymentStatus !== 'PAID' && o.paymentStatus === 'PAID') ||
+                (!existing.tokenNumber && Boolean(o.tokenNumber))
+              );
             });
 
-            if (freshlyPaidOrders.length > 0) {
-              const latestNew = freshlyPaidOrders[0];
+            if (freshlyPlacedOrders.length > 0) {
+              const latestNew = freshlyPlacedOrders[0];
               const cleanToken = String(latestNew.tokenNumber || latestNew.id)
                 .replace(/^T-/, '')
                 .replace(/^ORD-/, '')
@@ -985,10 +1107,21 @@ export default function ShopkeeperDashboard() {
       } catch (err) {
         // Silent poll error fallback
       }
-    }, 10000);
+    };
+
+    const pollInterval = setInterval(syncLatestOrders, 3500);
+    const handleVisibilityOrFocus = () => {
+      if (typeof document === 'undefined' || !document.hidden) {
+        syncLatestOrders();
+      }
+    };
+    window.addEventListener('focus', handleVisibilityOrFocus);
+    document.addEventListener('visibilitychange', handleVisibilityOrFocus);
 
     return () => {
       clearInterval(pollInterval);
+      window.removeEventListener('focus', handleVisibilityOrFocus);
+      document.removeEventListener('visibilitychange', handleVisibilityOrFocus);
       socket.off('new_order', handleNewOrder);
       socket.off('order_status_updated', handleStatusUpdated);
     };
@@ -1269,6 +1402,10 @@ export default function ShopkeeperDashboard() {
         bannerUrl: shopProfile.bannerUrl,
         description: shopProfile.description,
         ambienceImages: shopProfile.ambienceImages,
+        hasDining: shopProfile.hasDining,
+        tableCount: shopProfile.tableCount,
+        hasTakeaway: shopProfile.hasTakeaway,
+        requireOnlinePayment: shopProfile.requireOnlinePayment,
         keeperName: keeperProfile.name,
         keeperMobile: keeperProfile.mobile,
         keeperAvatarUrl: keeperProfile.avatarUrl,
@@ -2386,6 +2523,54 @@ export default function ShopkeeperDashboard() {
                 </button>
               )}
 
+              {/* Pay ON/OFF Toggle */}
+              <button
+                type="button"
+                onClick={handleTogglePaymentMode}
+                disabled={isTogglingPaymentMode}
+                title={
+                  shopProfile.requireOnlinePayment !== false
+                    ? 'Pay ON: Token created ONLY after payment. Click to allow instant tokens.'
+                    : 'Pay OFF: Token created immediately (pay at counter). Click to require payment first.'
+                }
+                className={`px-3 py-1.5 sm:py-2 rounded-xl text-xs font-black transition flex items-center space-x-1.5 cursor-pointer border shrink-0 shadow-xs ${
+                  shopProfile.requireOnlinePayment !== false
+                    ? 'bg-indigo-600 hover:bg-indigo-700 text-white border-indigo-700'
+                    : 'bg-slate-700 hover:bg-slate-800 text-white border-slate-800'
+                }`}
+              >
+                {isTogglingPaymentMode ? (
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                ) : (
+                  <CreditCard className="w-3.5 h-3.5" />
+                )}
+                <span>{shopProfile.requireOnlinePayment !== false ? '💳 Pay ON' : '🎟️ Pay OFF'}</span>
+              </button>
+
+              {/* Food Takeaway ON/OFF Toggle */}
+              <button
+                type="button"
+                onClick={handleToggleTakeaway}
+                disabled={isTogglingTakeaway}
+                title={
+                  shopProfile.hasTakeaway !== false
+                    ? 'Food Takeaway is ENABLED. Click to disable.'
+                    : 'Food Takeaway is OFF. Click to enable.'
+                }
+                className={`px-3 py-1.5 sm:py-2 rounded-xl text-xs font-black transition flex items-center space-x-1.5 cursor-pointer border shrink-0 shadow-xs ${
+                  shopProfile.hasTakeaway !== false
+                    ? 'bg-teal-600 hover:bg-teal-700 text-white border-teal-700'
+                    : 'bg-slate-100 hover:bg-slate-200 text-slate-700 border-slate-300'
+                }`}
+              >
+                {isTogglingTakeaway ? (
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                ) : (
+                  <ShoppingBag className="w-3.5 h-3.5" />
+                )}
+                <span>{shopProfile.hasTakeaway !== false ? '🛍️ Takeaway ON' : 'Takeaway OFF'}</span>
+              </button>
+
               {/* Kitchen Online Ordering Live Switch */}
               <button
                 type="button"
@@ -2809,6 +2994,110 @@ export default function ShopkeeperDashboard() {
                         );
                       })}
                     </div>
+
+                    {/* Customer Table Pre-Bookings (BookMyShow Reservations) */}
+                    <div className="bg-white rounded-3xl p-5 sm:p-6 border border-slate-200 shadow-xs space-y-4">
+                      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-3 border-b border-slate-100">
+                        <div>
+                          <h3 className="text-sm sm:text-base font-black text-slate-900 flex items-center gap-2">
+                            <Calendar className="w-4 h-4 text-amber-600" />
+                            <span>Dining Table Pre-Bookings ({tableBookings.length})</span>
+                          </h3>
+                          <p className="text-xs text-slate-500 mt-0.5">
+                            Customer table reservations from the BookMyShow-style dining floor preview
+                          </p>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            const res = await shopkeeperApi.getTableBookings().catch(() => null);
+                            if (res?.bookings) setTableBookings(res.bookings);
+                          }}
+                          className="px-3 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs rounded-xl transition inline-flex items-center gap-1.5 cursor-pointer self-start sm:self-auto"
+                        >
+                          <RefreshCw className="w-3.5 h-3.5" />
+                          <span>Refresh Bookings</span>
+                        </button>
+                      </div>
+
+                      {tableBookings.length === 0 ? (
+                        <div className="py-8 text-center text-xs text-slate-400">
+                          No table pre-bookings yet. Customers browsing your dining menu can book tables using the live seat preview.
+                        </div>
+                      ) : (
+                        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                          {tableBookings.map((booking) => (
+                            <div
+                              key={booking.id}
+                              className="p-4 rounded-2xl border border-slate-200 bg-slate-50/70 space-y-2.5 flex flex-col justify-between"
+                            >
+                              <div className="space-y-1.5">
+                                <div className="flex items-center justify-between gap-2">
+                                  <span className="px-2.5 py-0.5 rounded-lg bg-amber-500 text-white font-black text-xs">
+                                    Table #{booking.tableNumber}
+                                  </span>
+                                  <span
+                                    className={`px-2 py-0.5 rounded-full text-[10px] font-black uppercase ${
+                                      booking.status === 'CONFIRMED'
+                                        ? 'bg-emerald-100 text-emerald-800 border border-emerald-200'
+                                        : booking.status === 'SEATED'
+                                        ? 'bg-blue-100 text-blue-800 border border-blue-200'
+                                        : booking.status === 'COMPLETED'
+                                        ? 'bg-slate-200 text-slate-700'
+                                        : 'bg-rose-100 text-rose-800'
+                                    }`}
+                                  >
+                                    {booking.status}
+                                  </span>
+                                </div>
+                                <div className="font-bold text-xs text-slate-900">
+                                  {booking.customerName} • {booking.customerPhone}
+                                </div>
+                                <div className="text-[11px] text-slate-600 font-medium">
+                                  📅 {booking.bookingDate} • 🕒 {booking.timeSlot} • 👥 {booking.guests} Guests
+                                </div>
+                                {booking.notes && (
+                                  <div className="text-[11px] text-amber-800 bg-amber-50 px-2.5 py-1 rounded-lg border border-amber-200">
+                                    {booking.notes}
+                                  </div>
+                                )}
+                              </div>
+
+                              {(booking.status === 'CONFIRMED' || booking.status === 'SEATED') && (
+                                <div className="flex items-center gap-1.5 pt-2 border-t border-slate-200">
+                                  {booking.status === 'CONFIRMED' && (
+                                    <button
+                                      type="button"
+                                      disabled={updatingBookingId === booking.id}
+                                      onClick={() => handleUpdateBookingStatus(booking.id, 'SEATED')}
+                                      className="flex-1 py-1.5 bg-blue-600 hover:bg-blue-700 text-white font-bold text-[11px] rounded-lg transition cursor-pointer disabled:opacity-50"
+                                    >
+                                      Mark Seated
+                                    </button>
+                                  )}
+                                  <button
+                                    type="button"
+                                    disabled={updatingBookingId === booking.id}
+                                    onClick={() => handleUpdateBookingStatus(booking.id, 'COMPLETED')}
+                                    className="flex-1 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-[11px] rounded-lg transition cursor-pointer disabled:opacity-50"
+                                  >
+                                    Free Table
+                                  </button>
+                                  <button
+                                    type="button"
+                                    disabled={updatingBookingId === booking.id}
+                                    onClick={() => handleUpdateBookingStatus(booking.id, 'CANCELLED')}
+                                    className="px-2.5 py-1.5 bg-rose-100 hover:bg-rose-200 text-rose-800 font-bold text-[11px] rounded-lg transition cursor-pointer disabled:opacity-50"
+                                  >
+                                    Cancel
+                                  </button>
+                                </div>
+                              )}
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                    </div>
                   </div>
                 );
               })()}
@@ -3043,11 +3332,15 @@ export default function ShopkeeperDashboard() {
                               <span className="text-xs text-slate-500 font-bold">
                                 #{order.id}
                               </span>
-                              {order.tableNumber && (
+                              {order.orderType === 'TAKEAWAY' ? (
+                                <span className="text-[11px] font-black uppercase tracking-wider px-2 py-0.5 rounded-lg bg-teal-100 text-teal-900 border border-teal-300 flex items-center gap-1 shadow-2xs">
+                                  🛍️ Takeaway
+                                </span>
+                              ) : order.tableNumber ? (
                                 <span className="text-[11px] font-black uppercase tracking-wider px-2 py-0.5 rounded-lg bg-amber-100 text-amber-900 border border-amber-300 flex items-center gap-1 shadow-2xs">
                                   🍽️ Table #{order.tableNumber}
                                 </span>
-                              )}
+                              ) : null}
                               {highlightedOrderId === order.id && (
                                 <span className="text-[10px] font-black uppercase px-2 py-0.5 rounded-full bg-rose-600 text-white animate-bounce flex items-center gap-1 shadow-xs">
                                   <Sparkles className="w-3 h-3" />
@@ -3133,8 +3426,24 @@ export default function ShopkeeperDashboard() {
                           </div>
 
                           {/* Ticket Action Button & Details */}
-                          <div className="p-3 bg-slate-50 border-t border-slate-100 flex items-center gap-2">
+                          <div className="p-3 bg-slate-50 border-t border-slate-100 flex items-center gap-2 flex-wrap">
                             <div className="flex-1 min-w-0">{renderQuickActionBtn(order, true)}</div>
+                            {order.paymentStatus !== 'PAID' && order.orderStatus !== 'CANCELLED' && (
+                              <button
+                                type="button"
+                                disabled={markingPaidOrderId === order.id}
+                                onClick={() => handleMarkOrderPaid(order.id)}
+                                className="px-3 py-2.5 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 font-extrabold text-[11px] rounded-xl border border-emerald-300 transition cursor-pointer flex items-center gap-1 shrink-0 disabled:opacity-50"
+                                title="Mark counter / table cash or UPI payment as PAID"
+                              >
+                                {markingPaidOrderId === order.id ? (
+                                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                                ) : (
+                                  <Check className="w-3.5 h-3.5" />
+                                )}
+                                <span>Mark Paid</span>
+                              </button>
+                            )}
                             <button
                               type="button"
                               onClick={() => setSelectedReceiptOrder(order)}
@@ -4701,6 +5010,65 @@ export default function ShopkeeperDashboard() {
                           />
                         </div>
                       </div>
+
+                      {/* Restaurant Checkout & Service Modes (Pay ON/OFF, Takeaway ON/OFF, Dining ON/OFF) */}
+                      <div className="pt-2 border-t border-slate-100 space-y-3">
+                        <h4 className="text-xs font-black text-slate-900 uppercase tracking-wider">
+                          Order, Payment &amp; Dining Modes
+                        </h4>
+                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                          <label className="flex items-start gap-2.5 p-3 rounded-2xl border border-slate-200 bg-slate-50 cursor-pointer hover:border-amber-300 transition">
+                            <input
+                              type="checkbox"
+                              checked={shopProfile.requireOnlinePayment !== false}
+                              onChange={(e) =>
+                                setShopProfile((prev) => ({ ...prev, requireOnlinePayment: e.target.checked }))
+                              }
+                              className="mt-0.5 w-4 h-4 rounded text-amber-500 focus:ring-amber-500"
+                            />
+                            <div className="text-xs">
+                              <span className="font-bold text-slate-900 block">💳 Pay Before Token</span>
+                              <span className="text-[10px] text-slate-500">
+                                ON: Token only after Razorpay. OFF: Instant token, pay at counter.
+                              </span>
+                            </div>
+                          </label>
+
+                          <label className="flex items-start gap-2.5 p-3 rounded-2xl border border-slate-200 bg-slate-50 cursor-pointer hover:border-amber-300 transition">
+                            <input
+                              type="checkbox"
+                              checked={shopProfile.hasTakeaway !== false}
+                              onChange={(e) =>
+                                setShopProfile((prev) => ({ ...prev, hasTakeaway: e.target.checked }))
+                              }
+                              className="mt-0.5 w-4 h-4 rounded text-amber-500 focus:ring-amber-500"
+                            />
+                            <div className="text-xs">
+                              <span className="font-bold text-slate-900 block">🛍️ Food Takeaway</span>
+                              <span className="text-[10px] text-slate-500">
+                                Enable takeaway counter pickup option on menu.
+                              </span>
+                            </div>
+                          </label>
+
+                          <label className="flex items-start gap-2.5 p-3 rounded-2xl border border-slate-200 bg-slate-50 cursor-pointer hover:border-amber-300 transition">
+                            <input
+                              type="checkbox"
+                              checked={shopProfile.hasDining !== false}
+                              onChange={(e) =>
+                                setShopProfile((prev) => ({ ...prev, hasDining: e.target.checked }))
+                              }
+                              className="mt-0.5 w-4 h-4 rounded text-amber-500 focus:ring-amber-500"
+                            />
+                            <div className="text-xs">
+                              <span className="font-bold text-slate-900 block">🍽️ Dining &amp; Table Booking</span>
+                              <span className="text-[10px] text-slate-500">
+                                Enable table QR ordering &amp; BookMyShow pre-booking.
+                              </span>
+                            </div>
+                          </label>
+                        </div>
+                      </div>
                     </div>
                   </div>
 
@@ -5360,8 +5728,8 @@ export default function ShopkeeperDashboard() {
                         </>
                       ) : (
                         <>
-                          <Upload className="w-4 h-4 text-amber-600" />
-                          <span>Choose Image to Upload</span>
+                          <Crop className="w-4 h-4 text-amber-600" />
+                          <span>Choose &amp; Crop Dish Photo</span>
                         </>
                       )}
                       <input
@@ -5539,8 +5907,8 @@ export default function ShopkeeperDashboard() {
                         </>
                       ) : (
                         <>
-                          <Upload className="w-4 h-4 text-amber-600" />
-                          <span>Replace Image</span>
+                          <Crop className="w-4 h-4 text-amber-600" />
+                          <span>Replace &amp; Crop Photo</span>
                         </>
                       )}
                       <input
@@ -6932,11 +7300,48 @@ export default function ShopkeeperDashboard() {
         </div>
       )}
 
-      {/* Universal Animated Feedback Popup for Create, Update, Delete & Errors */}
-      <ActionFeedbackModal
-        data={actionFeedback}
-        onClose={() => setActionFeedback(null)}
+      {/* Interactive Food Image Cropper Modal (Zoom & Center before Upload) */}
+      <ImageCropModal
+        file={cropTargetFile}
+        onCancel={() => setCropTargetFile(null)}
+        onCropComplete={handleCroppedImageUpload}
+        aspectRatio={4 / 3}
+        title="Crop & Center Dish Photo"
       />
+
+      {/* Non-blocking inline toast for status updates / dish changes / errors */}
+      {inlineToast && (
+        <div
+          className={`fixed bottom-5 right-5 z-50 max-w-sm px-4 py-3 rounded-2xl shadow-xl border flex items-center gap-3 animate-in slide-in-from-bottom-3 duration-200 ${
+            inlineToast.type === 'ERROR'
+              ? 'bg-rose-950 text-white border-rose-700'
+              : 'bg-slate-900 text-white border-slate-700'
+          }`}
+        >
+          <span
+            className={`w-2.5 h-2.5 rounded-full shrink-0 ${
+              inlineToast.type === 'ERROR'
+                ? 'bg-rose-400'
+                : inlineToast.type === 'DELETE'
+                ? 'bg-amber-400'
+                : 'bg-emerald-400'
+            }`}
+          />
+          <div className="min-w-0 flex-1 text-xs">
+            <p className="font-black leading-tight">{inlineToast.title}</p>
+            {inlineToast.message && (
+              <p className="text-[11px] text-slate-300 truncate mt-0.5">{inlineToast.message}</p>
+            )}
+          </div>
+          <button
+            type="button"
+            onClick={() => setInlineToast(null)}
+            className="text-slate-400 hover:text-white cursor-pointer"
+          >
+            <X className="w-3.5 h-3.5" />
+          </button>
+        </div>
+      )}
 
       <style jsx global>{`
         @keyframes progressShrink {

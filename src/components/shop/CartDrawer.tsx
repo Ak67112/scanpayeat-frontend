@@ -33,6 +33,9 @@ export default function CartDrawer({ shop }: CartDrawerProps = {}) {
     shopId,
     shopSlug,
     tableNumber,
+    setTableNumber,
+    orderType,
+    setOrderType,
     isCartOpen,
     setIsCartOpen,
     updateQuantity,
@@ -58,6 +61,9 @@ export default function CartDrawer({ shop }: CartDrawerProps = {}) {
   const [couponError, setCouponError] = useState('');
   const [isApplyingCoupon, setIsApplyingCoupon] = useState(false);
   const [availableCoupons, setAvailableCoupons] = useState<any[]>([]);
+
+  const [fetchedShop, setFetchedShop] = useState<Shop | null>(null);
+  const activeShop = shop || fetchedShop;
 
   // Shop Tax & GST state - Synchronously initialized from shop prop if provided to prevent "FREE" flash
   const [shopTaxInfo, setShopTaxInfo] = useState<{
@@ -108,6 +114,7 @@ export default function CartDrawer({ shop }: CartDrawerProps = {}) {
           .getShopMenu(shopSlug)
           .then((res: any) => {
             if (res?.shop) {
+              setFetchedShop(res.shop);
               setShopTaxInfo({
                 gstEnabled: !!res.shop.gstEnabled,
                 cgstRate: Number(res.shop.cgstRate ?? 2.5),
@@ -176,6 +183,14 @@ export default function CartDrawer({ shop }: CartDrawerProps = {}) {
 
   if (!isCartOpen && !confirmedOrder) return null;
 
+  const isPayOnlineRequired = activeShop?.requireOnlinePayment !== false;
+  const effectiveOrderType: 'DINE_IN' | 'TAKEAWAY' =
+    activeShop?.hasDining === false && activeShop?.hasTakeaway !== false
+      ? 'TAKEAWAY'
+      : activeShop?.hasTakeaway === false
+      ? 'DINE_IN'
+      : orderType;
+
   const handleCheckout = async () => {
     if (!shopId || items.length === 0) return;
 
@@ -193,7 +208,8 @@ export default function CartDrawer({ shop }: CartDrawerProps = {}) {
       // 1. Create order on backend (recalculates prices server-side)
       const checkoutPayload = {
         shopId,
-        tableNumber: tableNumber || undefined,
+        orderType: effectiveOrderType,
+        tableNumber: effectiveOrderType === 'DINE_IN' && tableNumber ? tableNumber : undefined,
         items: items.map((i) => ({
           productId: i.product.id,
           quantity: i.quantity,
@@ -212,6 +228,44 @@ export default function CartDrawer({ shop }: CartDrawerProps = {}) {
 
       if (!activeOrderId) {
         throw new Error('Order creation failed to return a valid order ID.');
+      }
+
+      // 1.5 If Pay OFF (Counter / Pay Later mode), backend immediately issued token — skip Razorpay!
+      if (checkoutRes.payRequired === false) {
+        const confirmed = {
+          id: activeOrderId,
+          orderCode: checkoutRes.orderCode || checkoutRes.order?.orderCode,
+          tokenNumber: checkoutRes.tokenNumber || checkoutRes.order?.tokenNumber || `T-${activeOrderId}`,
+          orderType: checkoutRes.orderType || effectiveOrderType,
+          tableNumber: checkoutRes.tableNumber ?? (effectiveOrderType === 'DINE_IN' ? tableNumber : null),
+          paymentMethod: 'COUNTER',
+          orderStatus: 'CONFIRMED',
+          paymentStatus: 'PENDING',
+          totalAmount: checkoutRes.totalAmount ?? finalPayable,
+          total: checkoutRes.totalAmount ?? finalPayable,
+          subtotal: subtotal,
+          discountAmount: checkoutRes.discountAmount ?? discountAmount,
+          couponCode: checkoutRes.couponCode ?? appliedCoupon,
+          discountReason: checkoutRes.discountReason ?? discountReason,
+          taxableAmount: (checkoutRes as any).taxableAmount ?? discountedSubtotal,
+          cgstRate: (checkoutRes as any).cgstRate ?? cgstRate,
+          sgstRate: (checkoutRes as any).sgstRate ?? sgstRate,
+          cgstAmount: (checkoutRes as any).cgstAmount ?? cgstAmount,
+          sgstAmount: (checkoutRes as any).sgstAmount ?? sgstAmount,
+          items: items.map((i) => ({
+            id: i.product.id,
+            product: i.product,
+            quantity: i.quantity,
+            price: i.product.price,
+          })),
+          shop: checkoutRes.order?.shop || checkoutRes.shop || { id: shopId, name: shop?.name || 'Food Counter' },
+          createdAt: new Date().toISOString(),
+        } as any;
+
+        clearCart();
+        setIsCartOpen(false);
+        setConfirmedOrder(confirmed);
+        return;
       }
 
       // 2. Launch Razorpay payment modal if available on window
@@ -253,6 +307,9 @@ export default function CartDrawer({ shop }: CartDrawerProps = {}) {
                 id: activeOrderId,
                 orderCode: (verifyRes as any)?.orderCode || verifyRes?.order?.orderCode || checkoutRes.order?.orderCode,
                 tokenNumber: verifyRes?.tokenNumber || checkoutRes.order?.tokenNumber || `T-${activeOrderId}`,
+                orderType: checkoutRes.orderType || effectiveOrderType,
+                tableNumber: checkoutRes.tableNumber ?? (effectiveOrderType === 'DINE_IN' ? tableNumber : null),
+                paymentMethod: 'ONLINE',
                 orderStatus: 'CONFIRMED',
                 paymentStatus: 'PAID',
                 totalAmount: checkoutRes.totalAmount ?? finalPayable,
@@ -486,6 +543,75 @@ export default function CartDrawer({ shop }: CartDrawerProps = {}) {
               </div>
             )}
 
+            {/* Order Mode Selector (Dine-In vs Food Takeaway) */}
+            {items.length > 0 && (activeShop?.hasDining || activeShop?.hasTakeaway !== false) && (
+              <div className="bg-white rounded-2xl p-3.5 border border-[#E8DFC8] space-y-2.5 shadow-2xs">
+                <div className="flex items-center justify-between">
+                  <span className="text-[11px] font-black text-stone-700 uppercase tracking-wider">
+                    Order Mode
+                  </span>
+                  {effectiveOrderType === 'DINE_IN' && tableNumber && (
+                    <span className="text-[10px] font-black bg-amber-100 text-amber-900 px-2 py-0.5 rounded-full border border-amber-300">
+                      🍽️ Table #{tableNumber}
+                    </span>
+                  )}
+                  {effectiveOrderType === 'TAKEAWAY' && (
+                    <span className="text-[10px] font-black bg-emerald-100 text-emerald-900 px-2 py-0.5 rounded-full border border-emerald-300">
+                      🛍️ Takeaway Pickup
+                    </span>
+                  )}
+                </div>
+
+                <div className="grid grid-cols-2 gap-2">
+                  {activeShop?.hasDining && (
+                    <button
+                      type="button"
+                      onClick={() => setOrderType('DINE_IN')}
+                      className={`py-2 px-3 rounded-xl text-xs font-black border transition cursor-pointer flex items-center justify-center gap-1.5 ${
+                        effectiveOrderType === 'DINE_IN'
+                          ? 'bg-red-700 text-white border-red-700 shadow-xs'
+                          : 'bg-stone-50 text-stone-700 border-[#E8DFC8] hover:border-red-300'
+                      }`}
+                    >
+                      <span>🍽️ Dine-In</span>
+                    </button>
+                  )}
+                  {activeShop?.hasTakeaway !== false && (
+                    <button
+                      type="button"
+                      onClick={() => setOrderType('TAKEAWAY')}
+                      className={`py-2 px-3 rounded-xl text-xs font-black border transition cursor-pointer flex items-center justify-center gap-1.5 ${
+                        effectiveOrderType === 'TAKEAWAY'
+                          ? 'bg-emerald-700 text-white border-emerald-700 shadow-xs'
+                          : 'bg-stone-50 text-stone-700 border-[#E8DFC8] hover:border-emerald-300'
+                      } ${!activeShop?.hasDining ? 'col-span-2' : ''}`}
+                    >
+                      <span>🛍️ Food Takeaway</span>
+                    </button>
+                  )}
+                </div>
+
+                {/* Optional Dining Table Picker if Dining is enabled and no table selected */}
+                {effectiveOrderType === 'DINE_IN' && activeShop?.hasDining && (activeShop?.tableCount || 0) > 0 && (
+                  <div className="pt-1 flex items-center gap-2">
+                    <label className="text-[11px] font-bold text-stone-600 shrink-0">Table #:</label>
+                    <select
+                      value={tableNumber || ''}
+                      onChange={(e) => setTableNumber(e.target.value || null)}
+                      className="flex-1 text-xs px-2.5 py-1.5 bg-[#FAF7F2] border border-[#E8DFC8] rounded-xl font-bold text-stone-900 focus:outline-hidden focus:ring-2 focus:ring-red-700"
+                    >
+                      <option value="">Counter / Not seated yet</option>
+                      {Array.from({ length: activeShop.tableCount || 0 }, (_, idx) => String(idx + 1)).map((t) => (
+                        <option key={t} value={t}>
+                          Table #{t}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                )}
+              </div>
+            )}
+
             {/* Kitchen Instructions & Coupons inside Scroll Area */}
             {items.length > 0 && (
               <div className="space-y-4 pt-2">
@@ -648,7 +774,11 @@ export default function CartDrawer({ shop }: CartDrawerProps = {}) {
                     ) : (
                       <>
                         <CreditCard className="w-4 h-4" />
-                        <span>Pay for Order (₹{finalPayable.toFixed(2)})</span>
+                        <span>
+                          {isPayOnlineRequired
+                            ? `Pay for Order (₹${finalPayable.toFixed(2)})`
+                            : `Place Order & Get Token (₹${finalPayable.toFixed(2)})`}
+                        </span>
                         <ArrowRight className="w-4 h-4 ml-1" />
                       </>
                     )}
@@ -701,7 +831,11 @@ export default function CartDrawer({ shop }: CartDrawerProps = {}) {
 
               <div className="flex items-center justify-center space-x-1 text-[10px] text-stone-500 font-medium">
                 <CheckCircle className="w-3 h-3 text-emerald-600" />
-                <span>100% Secure Razorpay Checkout &amp; Token Queue</span>
+                <span>
+                  {isPayOnlineRequired
+                    ? '100% Secure Razorpay Checkout • Token generated after payment'
+                    : 'Instant Token Issued • Pay at Counter / Table'}
+                </span>
               </div>
             </div>
           )}

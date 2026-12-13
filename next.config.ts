@@ -1,6 +1,17 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
+  async rewrites() {
+    const apiTarget =
+      process.env.BACKEND_API_URL ||
+      'https://api.hotelkada.com';
+    return [
+      {
+        source: '/api/:path*',
+        destination: `${apiTarget}/api/:path*`,
+      },
+    ];
+  },
   async headers() {
     return [
       {

@@ -51,6 +51,8 @@ export interface Shop {
   ambienceImages?: string[];
   hasDining?: boolean;
   tableCount?: number;
+  hasTakeaway?: boolean;
+  requireOnlinePayment?: boolean;
   isOrderingEnabled?: boolean;
   shopkeepers?: { id: number; name: string; avatarUrl?: string | null }[];
   isActive: boolean;
@@ -176,6 +178,8 @@ export interface Order {
   customerPhone?: string | null;
   tokenNumber?: string | null;
   tableNumber?: string | null;
+  orderType?: 'DINE_IN' | 'TAKEAWAY' | string;
+  paymentMethod?: 'ONLINE' | 'COUNTER' | string;
   orderStatus: OrderStatus;
   paymentStatus: PaymentStatus;
   subtotal: number;
@@ -210,6 +214,30 @@ export interface Order {
 export interface CartItem {
   product: Product;
   quantity: number;
+}
+
+export interface TableAvailabilityItem {
+  tableNumber: number;
+  label: string;
+  seats: number;
+  status: 'AVAILABLE' | 'BOOKED' | 'OCCUPIED';
+  bookingStatus?: string | null;
+}
+
+export interface TableBooking {
+  id: number;
+  shopId: number;
+  tableNumber: number;
+  customerId?: number | null;
+  customerName: string;
+  customerPhone: string;
+  guests: number;
+  bookingDate: string;
+  timeSlot: string;
+  status: 'CONFIRMED' | 'SEATED' | 'COMPLETED' | 'CANCELLED' | string;
+  notes?: string | null;
+  createdAt: string;
+  updatedAt: string;
 }
 
 export interface ShopSalesMetric {

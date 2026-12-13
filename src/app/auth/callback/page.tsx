@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useState, Suspense } from 'react';
+import React, { useEffect, useState, useRef, Suspense } from 'react';
 import { useSearchParams, useRouter } from 'next/navigation';
 import { useAuth } from '../../../context/AuthContext';
 import { Loader2, AlertCircle } from 'lucide-react';
@@ -10,8 +10,10 @@ function CallbackContent() {
   const router = useRouter();
   const { loginWithGoogle } = useAuth();
   const [errorMessage, setErrorMessage] = useState('');
+  const exchangedRef = useRef(false);
 
   useEffect(() => {
+    if (exchangedRef.current) return;
     const code = searchParams.get('code');
     const state = searchParams.get('state');
     const error = searchParams.get('error');
@@ -31,6 +33,8 @@ function CallbackContent() {
       }, 2500);
       return;
     }
+
+    exchangedRef.current = true;
 
     const exchangeCode = async () => {
       try {

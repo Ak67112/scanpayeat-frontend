@@ -6,6 +6,7 @@ import { publicApi } from '../../../lib/api';
 import { Shop, Category, Product } from '../../../types';
 import ProductCard from '../../../components/shop/ProductCard';
 import CartDrawer from '../../../components/shop/CartDrawer';
+import TableBookingModal from '../../../components/shop/TableBookingModal';
 import { useCart } from '../../../context/CartContext';
 import { decodeTableToken, decodeTableTokenWithoutSlug } from '../../../lib/tableCrypto';
 import {
@@ -27,6 +28,9 @@ import {
   ChevronRight,
   Heart,
   Quote,
+  Calendar,
+  ShoppingBag,
+  Utensils,
 } from 'lucide-react';
 
 export default function ShopMenuPage() {
@@ -55,7 +59,7 @@ export default function ShopMenuPage() {
   const effectiveSlug = stealthInfo?.slug || rawSlug;
   const activeToken = stealthInfo ? rawSlug : (pathToken || queryToken);
 
-  const { totalItems, subtotal, setIsCartOpen, setTableNumber } = useCart();
+  const { totalItems, subtotal, setIsCartOpen, tableNumber, setTableNumber, orderType, setOrderType } = useCart();
 
   const [shop, setShop] = useState<Shop | null>(null);
   const [categories, setCategories] = useState<Category[]>([]);
@@ -66,6 +70,7 @@ export default function ShopMenuPage() {
   const [errorMessage, setErrorMessage] = useState('');
   const [lightboxImage, setLightboxImage] = useState<string | null>(null);
   const [isAmbienceOpen, setIsAmbienceOpen] = useState(false);
+  const [showTableBookingModal, setShowTableBookingModal] = useState(false);
 
   // Table QR Verification State
   const [verifiedTable, setVerifiedTable] = useState<string | null>(null);
@@ -150,36 +155,76 @@ export default function ShopMenuPage() {
   useEffect(() => {
     if (!effectiveSlug) return;
 
-    setIsLoading(true);
+    const applyMenuData = (data: any) => {
+      setShop(data.shop);
+      setCategories(data.categories || []);
+
+      // Robust product extraction from either flat products array or nested category.products
+      let prodsList: Product[] = [];
+      if (Array.isArray(data.products) && data.products.length > 0) {
+        prodsList = data.products.map((p: any) => ({
+          ...p,
+          price: Number(p.price),
+        }));
+      } else if (Array.isArray(data.categories)) {
+        prodsList = data.categories.flatMap((cat: any) =>
+          (cat.products || []).map((p: any) => ({
+            ...p,
+            categoryId: p.categoryId || cat.id,
+            price: Number(p.price),
+          }))
+        );
+      }
+
+      setProducts(prodsList);
+
+      // Default orderType intelligently based on shop's enabled services
+      if (data.shop) {
+        if (!data.shop.hasDining && data.shop.hasTakeaway !== false) {
+          setOrderType('TAKEAWAY');
+        } else if (data.shop.hasDining && data.shop.hasTakeaway === false) {
+          setOrderType('DINE_IN');
+        }
+      }
+    };
+
+    // Instant Stale-While-Revalidate cache for sub-50ms load on repeat visits
+    const cacheKey = `hk_menu_cache_v1_${effectiveSlug}`;
+    let hasCached = false;
+    if (typeof window !== 'undefined') {
+      try {
+        const cachedRaw = sessionStorage.getItem(cacheKey);
+        if (cachedRaw) {
+          const cached = JSON.parse(cachedRaw);
+          if (cached?.data?.shop) {
+            applyMenuData(cached.data);
+            setIsLoading(false);
+            hasCached = true;
+          }
+        }
+      } catch {}
+    }
+
+    if (!hasCached) {
+      setIsLoading(true);
+    }
+
     publicApi
       .getShopMenu(effectiveSlug)
       .then((data: any) => {
-        setShop(data.shop);
-        setCategories(data.categories || []);
-
-        // Robust product extraction from either flat products array or nested category.products
-        let prodsList: Product[] = [];
-        if (Array.isArray(data.products) && data.products.length > 0) {
-          prodsList = data.products.map((p: any) => ({
-            ...p,
-            price: Number(p.price),
-          }));
-        } else if (Array.isArray(data.categories)) {
-          prodsList = data.categories.flatMap((cat: any) =>
-            (cat.products || []).map((p: any) => ({
-              ...p,
-              categoryId: p.categoryId || cat.id,
-              price: Number(p.price),
-            }))
-          );
+        applyMenuData(data);
+        if (typeof window !== 'undefined') {
+          try {
+            sessionStorage.setItem(cacheKey, JSON.stringify({ ts: Date.now(), data }));
+          } catch {}
         }
-
-        setProducts(prodsList);
       })
       .catch((err) => {
-        setErrorMessage(
-          err.message || 'Unable to load shop menu. Please check the QR link.'
-        );
+        if (!hasCached) {
+          setErrorMessage(
+            err.message || 'Unable to load shop menu. Please check the QR link.'
+          );
+        }
       })
       .finally(() => {
         setIsLoading(false);
@@ -188,11 +233,28 @@ export default function ShopMenuPage() {
 
   if (isLoading) {
     return (
-      <div className="min-h-[70vh] flex flex-col items-center justify-center space-y-3 bg-[#FAF7F2]">
-        <Loader2 className="w-9 h-9 animate-spin text-red-700" />
-        <p className="text-sm font-bold text-stone-700 font-display">
-          Scanning table QR & fetching kitchen menu...
-        </p>
+      <div className="min-h-screen bg-[#FAF7F2] pb-20">
+        <div className="bg-white border-b border-[#E8DFC8] py-8 px-4">
+          <div className="max-w-7xl mx-auto flex items-center gap-4">
+            <div className="w-20 h-20 rounded-2xl bg-stone-200 animate-pulse shrink-0" />
+            <div className="space-y-2.5 flex-1">
+              <div className="h-7 w-48 bg-stone-200 rounded-xl animate-pulse" />
+              <div className="h-4 w-72 max-w-full bg-stone-100 rounded-lg animate-pulse" />
+            </div>
+          </div>
+        </div>
+        <div className="max-w-7xl mx-auto px-4 pt-8 grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-6">
+          {Array.from({ length: 8 }).map((_, idx) => (
+            <div key={idx} className="bg-white rounded-3xl border border-[#E8DFC8] overflow-hidden shadow-xs">
+              <div className="aspect-[4/3] bg-stone-200 animate-pulse" />
+              <div className="p-5 space-y-3">
+                <div className="h-4 w-3/4 bg-stone-200 rounded-lg animate-pulse" />
+                <div className="h-3 w-full bg-stone-100 rounded-lg animate-pulse" />
+                <div className="h-9 w-24 bg-stone-200 rounded-xl animate-pulse ml-auto" />
+              </div>
+            </div>
+          ))}
+        </div>
       </div>
     );
   }
@@ -353,17 +415,74 @@ export default function ShopMenuPage() {
             </div>
           )}
 
-          {/* Dining without Table Notice */}
+          {/* Dining & BookMyShow-style Table Pre-Booking (Only when Dining is enabled) */}
           {shop.hasDining && !verifiedTable && !tableVerificationFailed && (
-            <div className="mt-4 p-3 bg-amber-50 border border-amber-200 rounded-2xl flex items-center justify-between gap-2.5 text-amber-900 text-xs">
-              <div className="flex items-center gap-2">
-                <span className="text-base">🍽️</span>
-                <span>
-                  <strong>Dine-in Restaurant:</strong> For table service, scan the QR standee located at your dining table to link your table automatically.
-                </span>
+            <div className="mt-4 p-3.5 sm:p-4 bg-gradient-to-r from-amber-50 via-orange-50/70 to-amber-50 border border-amber-300 rounded-2xl flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-amber-950 text-xs shadow-2xs">
+              <div className="flex items-start sm:items-center gap-2.5">
+                <span className="text-xl shrink-0">🍽️</span>
+                <div>
+                  <strong className="font-display text-sm block text-amber-950">
+                    Dine-In Available ({shop.tableCount || 0} Tables)
+                  </strong>
+                  <span className="text-[11px] text-amber-800 font-medium">
+                    Scan your table QR or preview live table availability and pre-book your table before arriving.
+                  </span>
+                </div>
               </div>
+              {(shop.tableCount || 0) > 0 && (
+                <button
+                  type="button"
+                  onClick={() => setShowTableBookingModal(true)}
+                  className="px-4 py-2.5 bg-red-700 hover:bg-red-800 text-white font-black text-xs uppercase tracking-wider rounded-xl shadow-md transition flex items-center justify-center gap-1.5 shrink-0 cursor-pointer"
+                >
+                  <Calendar className="w-3.5 h-3.5" />
+                  <span>Book Dining Table</span>
+                </button>
+              )}
             </div>
           )}
+
+          {/* Service Mode & Payment Method Quick Badges (Dine-In / Takeaway / Instant Token vs Pay First) */}
+          <div className="mt-3 flex flex-wrap items-center justify-between gap-2.5">
+            {(shop.hasDining || shop.hasTakeaway !== false) && (
+              <div className="inline-flex items-center bg-[#FAF7F2] p-1 rounded-xl border border-[#E8DFC8] gap-1">
+                {shop.hasDining && (
+                  <button
+                    type="button"
+                    onClick={() => setOrderType('DINE_IN')}
+                    className={`px-3 py-1.5 rounded-lg text-[11px] font-black transition cursor-pointer flex items-center gap-1.5 ${
+                      orderType === 'DINE_IN'
+                        ? 'bg-red-700 text-white shadow-xs'
+                        : 'text-stone-700 hover:bg-white'
+                    }`}
+                  >
+                    <Utensils className="w-3 h-3" />
+                    <span>Dine-In{tableNumber ? ` (T#${tableNumber})` : ''}</span>
+                  </button>
+                )}
+                {shop.hasTakeaway !== false && (
+                  <button
+                    type="button"
+                    onClick={() => setOrderType('TAKEAWAY')}
+                    className={`px-3 py-1.5 rounded-lg text-[11px] font-black transition cursor-pointer flex items-center gap-1.5 ${
+                      orderType === 'TAKEAWAY' || !shop.hasDining
+                        ? 'bg-emerald-700 text-white shadow-xs'
+                        : 'text-stone-700 hover:bg-white'
+                    }`}
+                  >
+                    <ShoppingBag className="w-3 h-3" />
+                    <span>Food Takeaway</span>
+                  </button>
+                )}
+              </div>
+            )}
+
+            <span className="text-[11px] font-bold px-3 py-1.5 rounded-xl bg-stone-100 text-stone-700 border border-stone-200">
+              {shop.requireOnlinePayment !== false
+                ? '💳 Pay Online → Token Issued'
+                : '🎟️ Instant Token → Pay at Counter'}
+            </span>
+          </div>
         </div>
       </div>
 
@@ -614,6 +733,19 @@ export default function ShopMenuPage() {
             </div>
           </button>
         </div>
+      )}
+
+      {/* BookMyShow-style Table Pre-Booking Modal (Only for Dining) */}
+      {shop.hasDining && (shop.tableCount || 0) > 0 && (
+        <TableBookingModal
+          shop={shop}
+          isOpen={showTableBookingModal}
+          onClose={() => setShowTableBookingModal(false)}
+          onBooked={(booking) => {
+            setTableNumber(String(booking.tableNumber));
+            setOrderType('DINE_IN');
+          }}
+        />
       )}
 
       {/* Ambience Full-screen Lightbox Modal */}

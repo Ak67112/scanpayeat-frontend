@@ -66,7 +66,28 @@ export default function GoogleAuthButton({
     routerRef.current = router;
   }, [loginWithGoogle, redirectParam, onError, role, router]);
 
-  // Load and initialize Google Identity Services strictly once
+  // Way 2: Direct OAuth 2.0 Redirect (works seamlessly on iOS Safari & strict mobile WebViews)
+  const startOAuthRedirect = () => {
+    if (typeof window === 'undefined') return;
+    setIsProcessing(true);
+    const origin = window.location.origin;
+    const callbackUrl = `${origin}/auth/callback`;
+    const defaultTarget = roleRef.current === 'SHOPKEEPER' ? '/shopkeeper' : '/my-orders';
+    const target = redirectRef.current || defaultTarget;
+    const stateValue = roleRef.current ? `${target}__ROLE__${roleRef.current}` : target;
+
+    const oauthUrl = new URL('https://accounts.google.com/o/oauth2/v2/auth');
+    oauthUrl.searchParams.set('client_id', GOOGLE_CLIENT_ID);
+    oauthUrl.searchParams.set('redirect_uri', callbackUrl);
+    oauthUrl.searchParams.set('response_type', 'code');
+    oauthUrl.searchParams.set('scope', 'openid email profile');
+    oauthUrl.searchParams.set('state', stateValue);
+    oauthUrl.searchParams.set('prompt', 'select_account');
+
+    window.location.href = oauthUrl.toString();
+  };
+
+  // Way 1: Load and initialize Google Identity Services (GIS Popup) strictly once
   useEffect(() => {
     if (typeof window === 'undefined') return;
 
@@ -142,36 +163,13 @@ export default function GoogleAuthButton({
     script.defer = true;
     script.onload = renderOfficialButton;
     script.onerror = () => {
-      console.warn('Google Identity Services script failed to load');
+      console.warn('Google Identity Services script failed to load; OAuth redirect remains ready.');
     };
     document.body.appendChild(script);
   }, []);
 
-  const handleFallbackClick = () => {
-    if (typeof window !== 'undefined' && window.google?.accounts?.id) {
-      setIsProcessing(true);
-      let handled = false;
-      const safetyTimer = setTimeout(() => {
-        if (!handled) setIsProcessing(false);
-      }, 4000);
-
-      window.google.accounts.id.prompt((notification: any) => {
-        if (notification.isNotDisplayed() || notification.isSkippedMoment() || notification.isDismissedMoment()) {
-          handled = true;
-          clearTimeout(safetyTimer);
-          setIsProcessing(false);
-          if (notification.isNotDisplayed()) {
-            onErrorRef.current?.('Google sign-in popup was blocked or unavailable. Please allow popups or sign in with mobile/email.');
-          }
-        }
-      });
-    } else {
-      onErrorRef.current?.('Google Sign-In is still loading. Please wait a moment or sign in with mobile/email.');
-    }
-  };
-
   return (
-    <div className="w-full relative">
+    <div className="w-full space-y-2">
       {isProcessing ? (
         <div className="w-full py-3 px-4 bg-white text-slate-700 font-bold text-xs rounded-xl border border-slate-300 shadow-xs flex items-center justify-center gap-3">
           <Loader2 className="w-4 h-4 animate-spin text-emerald-600" />
@@ -179,17 +177,17 @@ export default function GoogleAuthButton({
         </div>
       ) : null}
 
-      {/* Official Google Sign-In Button container (handles popup natively without FedCM/gesture errors) */}
+      {/* Way 1: Official Google Sign-In Popup Button */}
       <div
         ref={gisBtnContainerRef}
         className={`w-full flex justify-center min-h-[42px] ${isProcessing || !gisLoaded ? 'hidden' : ''}`}
       />
 
-      {/* Clean fallback button shown only before Google GIS finishes loading */}
+      {/* Way 2 Fallback button if GIS script hasn't loaded (directly uses reliable OAuth redirect) */}
       {!gisLoaded && !isProcessing && (
         <button
           type="button"
-          onClick={handleFallbackClick}
+          onClick={startOAuthRedirect}
           className="w-full py-3 px-4 bg-white hover:bg-slate-50 active:bg-slate-100 text-slate-700 font-bold text-xs rounded-xl border border-slate-300 shadow-xs hover:shadow-md transition-all flex items-center justify-center gap-3 cursor-pointer"
         >
           <svg className="w-4 h-4 shrink-0" viewBox="0 0 24 24">
@@ -212,6 +210,19 @@ export default function GoogleAuthButton({
           </svg>
           <span className="tracking-tight">{label}</span>
         </button>
+      )}
+
+      {/* Way 2 quick redirect option when popup is blocked on mobile / iOS Safari */}
+      {gisLoaded && !isProcessing && (
+        <div className="text-center">
+          <button
+            type="button"
+            onClick={startOAuthRedirect}
+            className="text-[11px] font-semibold text-slate-500 hover:text-emerald-700 underline underline-offset-2 transition cursor-pointer"
+          >
+            Popup blocked? Use Google Browser Sign-In
+          </button>
+        </div>
       )}
     </div>
   );

@@ -111,6 +111,8 @@ export default function OrderSuccessModal({
 
   const token = order.tokenNumber || `ORD-${order.id}`;
   const totalAmount = Number(order.totalAmount ?? order.total ?? 0);
+  const isCounterPay = order.paymentMethod === 'COUNTER' && order.paymentStatus !== 'PAID';
+  const isTakeaway = order.orderType === 'TAKEAWAY';
 
   const handleTrackLive = () => {
     onClose();
@@ -140,15 +142,23 @@ export default function OrderSuccessModal({
 
         {/* Heading */}
         <div>
-          <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-black uppercase tracking-wider bg-emerald-50 text-emerald-800 border border-emerald-200">
-            <Sparkles className="w-3.5 h-3.5 text-emerald-600" />
-            Payment Verified & Sent to Kitchen
+          <span className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-black uppercase tracking-wider border ${
+            isCounterPay
+              ? 'bg-amber-50 text-amber-800 border-amber-200'
+              : 'bg-emerald-50 text-emerald-800 border-emerald-200'
+          }`}>
+            <Sparkles className={`w-3.5 h-3.5 ${isCounterPay ? 'text-amber-600' : 'text-emerald-600'}`} />
+            {isCounterPay ? 'Instant Token Issued • Pay at Counter' : 'Payment Verified & Sent to Kitchen'}
           </span>
           <h2 className="text-2xl sm:text-3xl font-black text-slate-900 mt-2">
             Order Placed!
           </h2>
           <p className="text-xs text-slate-500 mt-1">
-            Your food is now being freshly prepped by the chefs.
+            {isTakeaway
+              ? '🛍️ Takeaway Order — Freshly packed for counter pickup.'
+              : order.tableNumber
+              ? `🍽️ Dine-In Order — Serving at Table #${order.tableNumber}.`
+              : 'Your food is now being freshly prepped by the chefs.'}
           </p>
         </div>
 
@@ -159,16 +169,25 @@ export default function OrderSuccessModal({
           </div>
 
           <div className="relative z-10">
-            <span className="text-[10px] font-extrabold uppercase tracking-widest text-amber-100 bg-white/20 px-2.5 py-0.5 rounded-full backdrop-blur-xs">
-              YOUR COUNTER TOKEN
-            </span>
+            <div className="flex items-center justify-center gap-2 flex-wrap">
+              <span className="text-[10px] font-extrabold uppercase tracking-widest text-amber-100 bg-white/20 px-2.5 py-0.5 rounded-full backdrop-blur-xs">
+                {isTakeaway ? '🛍️ TAKEAWAY TOKEN' : 'YOUR COUNTER TOKEN'}
+              </span>
+              {!isTakeaway && order.tableNumber && (
+                <span className="text-[10px] font-extrabold uppercase tracking-widest text-white bg-emerald-600/90 px-2.5 py-0.5 rounded-full">
+                  Table #{order.tableNumber}
+                </span>
+              )}
+            </div>
 
             <div className="my-2 text-4xl sm:text-5xl font-black font-mono tracking-tight drop-shadow-sm">
               {token}
             </div>
 
             <p className="text-[11px] text-amber-100 font-medium">
-              Show this token at the counter for pickup
+              {isCounterPay
+                ? 'Please pay at the counter when collecting or at your table'
+                : 'Show this token at the counter for pickup'}
             </p>
           </div>
         </div>

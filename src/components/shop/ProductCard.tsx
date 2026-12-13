@@ -12,6 +12,14 @@ interface ProductCardProps {
   isQrActive?: boolean;
 }
 
+function optimizeFoodImageUrl(url?: string | null): string {
+  if (!url) return '';
+  if (url.includes('res.cloudinary.com') && url.includes('/image/upload/') && !url.includes('/image/upload/f_auto')) {
+    return url.replace('/image/upload/', '/image/upload/f_auto,q_auto,c_fill,g_auto,w_640/');
+  }
+  return url;
+}
+
 export default function ProductCard({
   product,
   shopId,
@@ -20,16 +28,19 @@ export default function ProductCard({
 }: ProductCardProps) {
   const { addToCart, updateQuantity, getItemQuantity } = useCart();
   const quantity = getItemQuantity(product.id);
+  const optimizedSrc = optimizeFoodImageUrl(product.imageUrl);
 
   return (
     <div className="bg-white rounded-3xl border border-[#E8DFC8] shadow-xs hover:shadow-xl transition-all flex flex-col overflow-hidden group relative">
       {/* Product Image Container */}
-      <div className="relative h-48 w-full bg-[#F5EFEB] overflow-hidden">
-        {product.imageUrl ? (
+      <div className="relative aspect-[4/3] w-full bg-[#F5EFEB] overflow-hidden">
+        {optimizedSrc ? (
           <img
-            src={product.imageUrl}
+            src={optimizedSrc}
             alt={product.name}
-            className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
+            loading="lazy"
+            decoding="async"
+            className="w-full h-full object-cover object-center group-hover:scale-105 transition-transform duration-500"
             onError={(e) => {
               (e.target as HTMLImageElement).src =
                 'https://images.unsplash.com/photo-1546069901-ba9599a7e63c?w=500';
