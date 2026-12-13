@@ -15,7 +15,7 @@ import {
 
 export default function Footer() {
   return (
-    <footer className="bg-[#0D151E] text-stone-300 border-t border-[#1E293B] mt-auto">
+    <footer className="hidden md:block bg-[#0D151E] text-stone-300 border-t border-[#1E293B] mt-auto">
       {/* Upper culinary ticker banner */}
       <div className="bg-emerald-700 text-white text-[11px] font-black uppercase tracking-widest py-2.5 overflow-hidden">
         <div className="animate-marquee whitespace-nowrap flex items-center gap-8">

@@ -1,8 +1,11 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
+import { usePathname } from 'next/navigation';
+import Link from 'next/link';
 import { useAuth } from '../../context/AuthContext';
 import { useCart } from '../../context/CartContext';
+import { publicApi } from '../../lib/api';
 import {
   ShoppingCart,
   LogOut,
@@ -13,28 +16,106 @@ import {
   ArrowRight,
   Clock,
   Compass,
+  ArrowLeft,
 } from 'lucide-react';
 
 export default function Navbar() {
+  const pathname = usePathname();
   const { user, logout } = useAuth();
   const { totalItems, setIsCartOpen } = useCart();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [activeShopBrand, setActiveShopBrand] = useState<{
+    name: string;
+    logoUrl?: string | null;
+    slug: string;
+  } | null>(null);
+
+  const shopSlug = pathname?.startsWith('/shop/')
+    ? pathname.split('/')[2] || null
+    : null;
+
+  useEffect(() => {
+    if (!shopSlug) {
+      setActiveShopBrand(null);
+      return;
+    }
+
+    // 1. Instant read from sessionStorage cache
+    try {
+      const cachedRaw = sessionStorage.getItem(`hk_menu_cache_v1_${shopSlug}`);
+      if (cachedRaw) {
+        const parsed = JSON.parse(cachedRaw);
+        if (parsed?.data?.shop?.name) {
+          setActiveShopBrand({
+            name: parsed.data.shop.name,
+            logoUrl: parsed.data.shop.logoUrl,
+            slug: parsed.data.shop.slug || shopSlug,
+          });
+        }
+      }
+    } catch {}
+
+    // 2. Refresh from API if needed
+    publicApi
+      .getShopBySlug(shopSlug)
+      .then((res) => {
+        if (res?.shop?.name) {
+          setActiveShopBrand({
+            name: res.shop.name,
+            logoUrl: res.shop.logoUrl,
+            slug: res.shop.slug || shopSlug,
+          });
+        }
+      })
+      .catch(() => {});
+  }, [shopSlug]);
 
   return (
     <header className="sticky top-0 z-40 bg-[#FAF7F2]/95 backdrop-blur-md border-b border-[#E8DFC8] shadow-xs">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        <div className="flex items-center justify-between h-20">
-          {/* Official Brand Logo */}
-          <div className="flex items-center space-x-3">
-            <a href="/" className="flex items-center group py-1">
-              <img
-                src="/logo.png"
-                alt="Hotel Kada"
-                className="h-10 sm:h-12 w-auto object-contain transition-transform duration-200 group-hover:scale-105"
-              />
-            </a>
-
-
+        <div className="flex items-center justify-between h-16 sm:h-20">
+          {/* Shop-Branded Header on /shop/[slug], HotelKada Logo elsewhere */}
+          <div className="flex items-center space-x-2.5 min-w-0">
+            {shopSlug && activeShopBrand ? (
+              <div className="flex items-center gap-2.5 min-w-0">
+                <Link
+                  href="/"
+                  className="p-2 rounded-xl bg-white hover:bg-stone-100 border border-[#E8DFC8] text-stone-700 transition shrink-0"
+                  aria-label="Back to HotelKada"
+                >
+                  <ArrowLeft className="w-4 h-4" />
+                </Link>
+                <Link href={`/shop/${activeShopBrand.slug}`} className="flex items-center gap-2.5 min-w-0">
+                  {activeShopBrand.logoUrl ? (
+                    <img
+                      src={activeShopBrand.logoUrl}
+                      alt={activeShopBrand.name}
+                      className="w-9 h-9 sm:w-11 sm:h-11 rounded-xl object-cover border border-stone-200 shadow-xs shrink-0 bg-white"
+                    />
+                  ) : (
+                    <div className="w-9 h-9 sm:w-11 sm:h-11 rounded-xl bg-emerald-700 text-white flex items-center justify-center font-black text-base font-display shrink-0">
+                      {activeShopBrand.name.charAt(0)}
+                    </div>
+                  )}
+                  <div className="min-w-0">
+                    <span className="block font-black text-base sm:text-lg text-stone-900 truncate font-display leading-tight">
+                      {activeShopBrand.name}
+                    </span>
+                    <span className="block text-[10px] font-bold text-emerald-700 tracking-wide uppercase">
+                      via HotelKada
+                    </span>
+                  </div>
+                </Link>
+              </div>
+            ) : (
+              <a href="/" className="flex items-center group py-1">
+                <img
+                  src="/logo.png"
+                  alt="Hotel Kada"
+                  className="h-9 sm:h-12 w-auto object-contain transition-transform duration-200 group-hover:scale-105"
+                />
+              </a>
+            )}
           </div>
 
           {/* Customer-First Desktop Nav Links */}

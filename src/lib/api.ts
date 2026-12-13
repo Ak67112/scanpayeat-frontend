@@ -161,6 +161,16 @@ export const authApi = {
 
 // ================= PUBLIC / CUSTOMER SCAN API =================
 export const publicApi = {
+  async listShops(filters?: { search?: string; district?: string; state?: string; hasDining?: boolean }) {
+    const qs = new URLSearchParams();
+    if (filters?.search) qs.set('search', filters.search);
+    if (filters?.district) qs.set('district', filters.district);
+    if (filters?.state) qs.set('state', filters.state);
+    if (filters?.hasDining !== undefined) qs.set('hasDining', String(filters.hasDining));
+    const query = qs.toString() ? `?${qs.toString()}` : '';
+    return apiFetch<{ shops: Shop[] }>(`/api/public/shops${query}`);
+  },
+
   async getShopBySlug(slug: string) {
     return apiFetch<{ shop: Shop }>(`/api/public/shops/${slug}`);
   },
@@ -259,6 +269,9 @@ export const publicApi = {
     shopId: number;
     tableNumber?: string;
     orderType?: 'DINE_IN' | 'TAKEAWAY';
+    paymentMethod?: 'ONLINE' | 'COUNTER';
+    customerName?: string;
+    customerPhone?: string;
     items: { productId: number; quantity: number }[];
     notes?: string;
     couponCode?: string;
@@ -310,6 +323,29 @@ export const publicApi = {
       tokenNumber: string;
       paymentStatus: string;
     }>('/api/payments/verify', {
+      method: 'POST',
+      body: JSON.stringify(data),
+    });
+  },
+
+  async payBill(orderIdOrCode: string | number) {
+    return apiFetch<{
+      orderId: number;
+      orderCode: string;
+      totalAmount: number;
+      razorpayOrderId: string;
+      razorpayKeyId: string;
+      currency: string;
+    }>(`/api/orders/${orderIdOrCode}/pay-bill`, {
+      method: 'POST',
+    });
+  },
+
+  async submitReview(
+    orderIdOrCode: string | number,
+    data: { rating: number; tags?: string[]; comment?: string }
+  ) {
+    return apiFetch<{ review: any }>(`/api/orders/${orderIdOrCode}/review`, {
       method: 'POST',
       body: JSON.stringify(data),
     });
@@ -397,10 +433,15 @@ export const shopkeeperApi = {
     return apiFetch<{ orders: Order[] }>(`/api/shop/orders${query}`);
   },
 
-  async updateOrderStatus(orderId: number, status: OrderStatus, note?: string) {
+  async updateOrderStatus(
+    orderId: number,
+    status: OrderStatus,
+    note?: string,
+    estimatedPrepMinutes?: number
+  ) {
     return apiFetch<{ order: Order }>(`/api/shop/orders/${orderId}/status`, {
       method: 'PATCH',
-      body: JSON.stringify({ status, note }),
+      body: JSON.stringify({ status, notes: note, estimatedPrepMinutes }),
     });
   },
 

@@ -54,6 +54,9 @@ export interface Shop {
   hasTakeaway?: boolean;
   requireOnlinePayment?: boolean;
   isOrderingEnabled?: boolean;
+  defaultPrepMinutes?: number;
+  averageRating?: number;
+  reviewCount?: number;
   shopkeepers?: { id: number; name: string; avatarUrl?: string | null }[];
   isActive: boolean;
   createdAt: string;
@@ -169,6 +172,18 @@ export interface Payment {
   createdAt: string;
 }
 
+export interface OrderReview {
+  id: number;
+  orderId: number;
+  shopId: number;
+  customerId?: number | null;
+  customerName?: string | null;
+  rating: number;
+  tags: string[];
+  comment?: string | null;
+  createdAt: string;
+}
+
 export interface Order {
   id: number;
   orderCode?: string;
@@ -180,6 +195,9 @@ export interface Order {
   tableNumber?: string | null;
   orderType?: 'DINE_IN' | 'TAKEAWAY' | string;
   paymentMethod?: 'ONLINE' | 'COUNTER' | string;
+  estimatedPrepMinutes?: number;
+  estimatedReadyAt?: string | null;
+  review?: OrderReview | null;
   orderStatus: OrderStatus;
   paymentStatus: PaymentStatus;
   subtotal: number;

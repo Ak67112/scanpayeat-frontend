@@ -64,6 +64,7 @@ export default function CartDrawer({ shop }: CartDrawerProps = {}) {
 
   const [fetchedShop, setFetchedShop] = useState<Shop | null>(null);
   const activeShop = shop || fetchedShop;
+  const [selectedPaymentMode, setSelectedPaymentMode] = useState<'ONLINE' | 'COUNTER'>('ONLINE');
 
   // Shop Tax & GST state - Synchronously initialized from shop prop if provided to prevent "FREE" flash
   const [shopTaxInfo, setShopTaxInfo] = useState<{
@@ -191,6 +192,14 @@ export default function CartDrawer({ shop }: CartDrawerProps = {}) {
       ? 'DINE_IN'
       : orderType;
 
+  useEffect(() => {
+    if (effectiveOrderType === 'DINE_IN') {
+      setSelectedPaymentMode('COUNTER');
+    } else {
+      setSelectedPaymentMode(activeShop?.requireOnlinePayment === false ? 'COUNTER' : 'ONLINE');
+    }
+  }, [effectiveOrderType, activeShop?.requireOnlinePayment]);
+
   const handleCheckout = async () => {
     if (!shopId || items.length === 0) return;
 
@@ -209,6 +218,7 @@ export default function CartDrawer({ shop }: CartDrawerProps = {}) {
       const checkoutPayload = {
         shopId,
         orderType: effectiveOrderType,
+        paymentMethod: selectedPaymentMode,
         tableNumber: effectiveOrderType === 'DINE_IN' && tableNumber ? tableNumber : undefined,
         items: items.map((i) => ({
           productId: i.product.id,
@@ -424,22 +434,30 @@ export default function CartDrawer({ shop }: CartDrawerProps = {}) {
             onClick={() => setIsCartOpen(false)}
           />
 
-      <div className="fixed inset-y-0 right-0 max-w-full flex pl-10">
-        <div className="w-screen max-w-md bg-[#FAF7F2] shadow-2xl flex flex-col border-l border-[#E8DFC8] h-full max-h-screen overflow-hidden">
+      <div className="fixed inset-x-0 bottom-0 sm:inset-0 sm:flex sm:items-center sm:justify-center sm:p-4 pointer-events-none">
+        <div className="pointer-events-auto w-full sm:max-w-lg bg-[#FAF7F2] rounded-t-3xl sm:rounded-3xl shadow-2xl flex flex-col border-t sm:border border-[#E8DFC8] max-h-[88vh] overflow-hidden animate-in slide-in-from-bottom-6 duration-200">
+          {/* Mobile Bottom Sheet Handle */}
+          <div className="sm:hidden pt-2.5 pb-1 bg-white/80 flex justify-center shrink-0">
+            <div className="w-10 h-1 rounded-full bg-stone-300" />
+          </div>
           {/* Header */}
           <div className="p-4 sm:p-5 border-b border-[#E8DFC8] flex items-center justify-between bg-white/80 backdrop-blur-xs shrink-0">
             <div className="flex items-center space-x-2.5">
-              <div className="p-2.5 bg-red-700 text-white rounded-xl shadow-xs">
+              <div className="p-2.5 bg-emerald-700 text-white rounded-xl shadow-xs">
                 <ShoppingBag className="w-5 h-5" />
               </div>
               <div>
                 <div className="flex items-center gap-2">
                   <h3 className="font-display font-black text-stone-900 text-lg sm:text-xl tracking-tight uppercase">Your Order</h3>
-                  {tableNumber && (
-                    <span className="px-2 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider bg-amber-100 text-amber-900 border border-amber-300">
-                      🍽️ Table #{tableNumber}
+                  {effectiveOrderType === 'DINE_IN' && tableNumber ? (
+                    <span className="px-2 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider bg-emerald-100 text-emerald-900 border border-emerald-300">
+                      Table #{tableNumber}
                     </span>
-                  )}
+                  ) : effectiveOrderType === 'TAKEAWAY' ? (
+                    <span className="px-2 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider bg-stone-100 text-stone-700 border border-stone-300">
+                      Pickup
+                    </span>
+                  ) : null}
                 </div>
                 <p className="text-xs text-stone-500 font-medium">
                   {totalItems} {totalItems === 1 ? 'dish' : 'dishes'} selected
@@ -507,7 +525,7 @@ export default function CartDrawer({ shop }: CartDrawerProps = {}) {
                       <p className="text-xs text-stone-500 mt-0.5">
                         ₹{product.price} × {quantity}
                       </p>
-                      <p className="text-sm font-display font-black text-red-700 mt-1">
+                      <p className="text-sm font-display font-black text-emerald-700 mt-1">
                         ₹{product.price * quantity}
                       </p>
                     </div>
@@ -569,7 +587,7 @@ export default function CartDrawer({ shop }: CartDrawerProps = {}) {
                       onClick={() => setOrderType('DINE_IN')}
                       className={`py-2 px-3 rounded-xl text-xs font-black border transition cursor-pointer flex items-center justify-center gap-1.5 ${
                         effectiveOrderType === 'DINE_IN'
-                          ? 'bg-red-700 text-white border-red-700 shadow-xs'
+                          ? 'bg-emerald-700 text-white border-emerald-700 shadow-xs'
                           : 'bg-stone-50 text-stone-700 border-[#E8DFC8] hover:border-red-300'
                       }`}
                     >
@@ -598,7 +616,7 @@ export default function CartDrawer({ shop }: CartDrawerProps = {}) {
                     <select
                       value={tableNumber || ''}
                       onChange={(e) => setTableNumber(e.target.value || null)}
-                      className="flex-1 text-xs px-2.5 py-1.5 bg-[#FAF7F2] border border-[#E8DFC8] rounded-xl font-bold text-stone-900 focus:outline-hidden focus:ring-2 focus:ring-red-700"
+                      className="flex-1 text-xs px-2.5 py-1.5 bg-[#FAF7F2] border border-[#E8DFC8] rounded-xl font-bold text-stone-900 focus:outline-hidden focus:ring-2 focus:ring-emerald-700"
                     >
                       <option value="">Counter / Not seated yet</option>
                       {Array.from({ length: activeShop.tableCount || 0 }, (_, idx) => String(idx + 1)).map((t) => (
@@ -632,7 +650,7 @@ export default function CartDrawer({ shop }: CartDrawerProps = {}) {
                 <div className="bg-amber-50/70 border border-amber-200/90 rounded-2xl p-3.5 space-y-2.5">
                   <div className="flex items-center justify-between text-xs font-bold text-stone-800">
                     <span className="flex items-center gap-1.5">
-                      <Gift className="w-4 h-4 text-red-700" />
+                      <Gift className="w-4 h-4 text-emerald-700" />
                       <span>Offers &amp; Coupon Codes</span>
                     </span>
                     {discountAmount > 0 && (
@@ -690,7 +708,7 @@ export default function CartDrawer({ shop }: CartDrawerProps = {}) {
                         }}
                         className={`text-[10px] font-mono font-bold px-2 py-0.5 rounded-lg border transition cursor-pointer ${
                           appliedCoupon === code
-                            ? 'bg-red-700 text-white border-red-700'
+                            ? 'bg-emerald-700 text-white border-emerald-700'
                             : 'bg-white text-stone-700 border-stone-200 hover:border-red-400'
                         }`}
                       >
@@ -745,11 +763,41 @@ export default function CartDrawer({ shop }: CartDrawerProps = {}) {
                 )}
                 <div className="flex justify-between text-base font-display font-black text-stone-900 pt-1.5 border-t border-[#E8DFC8]">
                   <span>Total Amount</span>
-                  <span className="text-red-700 font-display text-xl">₹{finalPayable.toFixed(2)}</span>
+                  <span className="text-emerald-700 font-display text-xl">₹{finalPayable.toFixed(2)}</span>
                 </div>
               </div>
 
-              <div className="space-y-2">
+              <div className="space-y-2.5">
+                {/* Payment Timing Selector */}
+                {user && shopTaxInfo?.isQrActive !== false && shop?.isOrderingEnabled !== false && (
+                  <div className="grid grid-cols-2 gap-2 p-1 bg-stone-100 rounded-xl border border-stone-200">
+                    <button
+                      type="button"
+                      onClick={() => setSelectedPaymentMode('ONLINE')}
+                      className={`py-2 px-2.5 rounded-lg text-[11px] font-extrabold transition cursor-pointer ${
+                        selectedPaymentMode === 'ONLINE'
+                          ? 'bg-white text-stone-900 shadow-xs'
+                          : 'text-stone-500 hover:text-stone-800'
+                      }`}
+                    >
+                      Pay Online Now
+                    </button>
+                    {(effectiveOrderType === 'DINE_IN' || activeShop?.requireOnlinePayment === false) && (
+                      <button
+                        type="button"
+                        onClick={() => setSelectedPaymentMode('COUNTER')}
+                        className={`py-2 px-2.5 rounded-lg text-[11px] font-extrabold transition cursor-pointer ${
+                          selectedPaymentMode === 'COUNTER'
+                            ? 'bg-emerald-600 text-white shadow-xs'
+                            : 'text-stone-500 hover:text-stone-800'
+                        }`}
+                      >
+                        {effectiveOrderType === 'DINE_IN' ? 'Pay After Meal' : 'Pay in Hand'}
+                      </button>
+                    )}
+                  </div>
+                )}
+
                 {shopTaxInfo?.isQrActive === false ? (
                   <div className="w-full py-3.5 px-4 bg-stone-100 border border-stone-300 text-stone-500 font-display font-black text-xs uppercase tracking-wider rounded-xl flex items-center justify-center space-x-2">
                     <AlertCircle className="w-4 h-4 text-stone-400" />
@@ -764,7 +812,7 @@ export default function CartDrawer({ shop }: CartDrawerProps = {}) {
                   <button
                     onClick={handleCheckout}
                     disabled={isCheckingOut}
-                    className="w-full py-3.5 px-4 bg-gradient-to-r from-red-700 to-red-800 hover:from-red-800 hover:to-red-900 text-white font-display font-black text-sm tracking-wider uppercase rounded-xl shadow-lg shadow-red-700/20 hover:shadow-xl transition flex items-center justify-center space-x-2 disabled:opacity-50 cursor-pointer"
+                    className="w-full py-3.5 px-4 bg-emerald-700 hover:bg-emerald-800 text-white font-display font-black text-sm tracking-wider uppercase rounded-xl shadow-lg shadow-emerald-700/20 hover:shadow-xl transition flex items-center justify-center space-x-2 disabled:opacity-50 cursor-pointer"
                   >
                     {isCheckingOut ? (
                       <>
@@ -775,9 +823,11 @@ export default function CartDrawer({ shop }: CartDrawerProps = {}) {
                       <>
                         <CreditCard className="w-4 h-4" />
                         <span>
-                          {isPayOnlineRequired
-                            ? `Pay for Order (₹${finalPayable.toFixed(2)})`
-                            : `Place Order & Get Token (₹${finalPayable.toFixed(2)})`}
+                          {selectedPaymentMode === 'ONLINE'
+                            ? `Pay Online (₹${finalPayable.toFixed(2)})`
+                            : effectiveOrderType === 'DINE_IN'
+                            ? `Order Now • Pay Later (₹${finalPayable.toFixed(2)})`
+                            : `Place Order • Pay in Hand (₹${finalPayable.toFixed(2)})`}
                         </span>
                         <ArrowRight className="w-4 h-4 ml-1" />
                       </>
@@ -807,7 +857,7 @@ export default function CartDrawer({ shop }: CartDrawerProps = {}) {
                           const redirectPath = typeof window !== 'undefined' ? window.location.pathname : '';
                           router.push(`/login${redirectPath ? `?redirect=${encodeURIComponent(redirectPath)}` : ''}`);
                         }}
-                        className="py-2 px-3 bg-red-700 hover:bg-red-800 text-white font-black text-xs rounded-xl shadow-xs transition flex items-center justify-center gap-1 cursor-pointer"
+                        className="py-2 px-3 bg-emerald-700 hover:bg-emerald-800 text-white font-black text-xs rounded-xl shadow-xs transition flex items-center justify-center gap-1 cursor-pointer"
                       >
                         <span>Sign In to Pay</span>
                         <ArrowRight className="w-3 h-3" />

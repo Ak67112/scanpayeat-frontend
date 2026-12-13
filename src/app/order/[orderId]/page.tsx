@@ -19,6 +19,8 @@ import {
   Sparkles,
   PartyPopper,
   Camera,
+  Star,
+  CreditCard,
 } from 'lucide-react';
 import { FoodStoryData } from '../../../types';
 import FoodStoryModal from '../../../components/shop/FoodStoryModal';
@@ -63,6 +65,81 @@ export default function OrderTrackingPage() {
   const [isStoryOpen, setIsStoryOpen] = useState(false);
   const [storyData, setStoryData] = useState<FoodStoryData | null>(null);
   const [isLoadingStory, setIsLoadingStory] = useState(false);
+
+  // Prep countdown, Pay-at-End & Swiggy-style Rating states
+  const [minutesLeft, setMinutesLeft] = useState<number | null>(null);
+  const [isPayingBill, setIsPayingBill] = useState(false);
+  const [ratingValue, setRatingValue] = useState(5);
+  const [selectedTags, setSelectedTags] = useState<string[]>([]);
+  const [reviewComment, setReviewComment] = useState('');
+  const [isSubmittingReview, setIsSubmittingReview] = useState(false);
+  const [reviewMessage, setReviewMessage] = useState('');
+
+  useEffect(() => {
+    const computeEta = () => {
+      if (!order?.estimatedReadyAt) {
+        setMinutesLeft(order?.estimatedPrepMinutes || null);
+        return;
+      }
+      const diffMs = new Date(order.estimatedReadyAt).getTime() - Date.now();
+      setMinutesLeft(Math.max(0, Math.ceil(diffMs / 60000)));
+    };
+    computeEta();
+    const timer = setInterval(computeEta, 15000);
+    return () => clearInterval(timer);
+  }, [order?.estimatedReadyAt, order?.estimatedPrepMinutes]);
+
+  const handlePayBillNow = async () => {
+    if (!order) return;
+    setIsPayingBill(true);
+    try {
+      const bill = await publicApi.payBill(order.id);
+      const rzp = new (window as any).Razorpay({
+        key: bill.razorpayKeyId,
+        amount: Math.round(bill.totalAmount * 100),
+        currency: bill.currency || 'INR',
+        name: order.shop?.name || 'Hotel Kada',
+        description: `Bill Settlement • Order #${order.orderCode || order.id}`,
+        order_id: bill.razorpayOrderId,
+        handler: async (response: any) => {
+          await publicApi.verifyPayment({
+            orderId: order.id,
+            razorpay_order_id: response.razorpay_order_id,
+            razorpay_payment_id: response.razorpay_payment_id,
+            razorpay_signature: response.razorpay_signature,
+          });
+          const refreshed = await publicApi.getOrder(order.id);
+          setOrder(refreshed.order);
+        },
+        theme: { color: '#047857' },
+      });
+      rzp.open();
+    } catch (err: any) {
+      alert(err.message || 'Could not initialize payment');
+    } finally {
+      setIsPayingBill(false);
+    }
+  };
+
+  const handleSubmitReview = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!order) return;
+    setIsSubmittingReview(true);
+    setReviewMessage('');
+    try {
+      const res = await publicApi.submitReview(order.id, {
+        rating: ratingValue,
+        tags: selectedTags,
+        comment: reviewComment.trim() || undefined,
+      });
+      setOrder({ ...order, review: res.review });
+      setReviewMessage('Thanks for rating your experience!');
+    } catch (err: any) {
+      setReviewMessage(err.message || 'Could not submit rating.');
+    } finally {
+      setIsSubmittingReview(false);
+    }
+  };
 
   const handleOpenStory = async () => {
     setIsStoryOpen(true);
@@ -153,9 +230,18 @@ export default function OrderTrackingPage() {
     joinOrderRoom(orderId);
     const socket = getSocket();
 
-    const handleStatusUpdate = (updatedOrder: Order) => {
-      if (updatedOrder && updatedOrder.id === orderId) {
-        setOrder(updatedOrder);
+    const handleStatusUpdate = (updatedOrder: any) => {
+      const incomingId = updatedOrder?.orderId ?? updatedOrder?.id;
+      if (updatedOrder && incomingId === orderId) {
+        setOrder((prev) =>
+          prev
+            ? {
+                ...prev,
+                ...updatedOrder,
+                orderStatus: updatedOrder.status || updatedOrder.orderStatus || prev.orderStatus,
+              }
+            : updatedOrder
+        );
         setLastUpdated(new Date());
 
         // Play chime and celebrate if ready
@@ -192,7 +278,7 @@ export default function OrderTrackingPage() {
   if (isLoading) {
     return (
       <div className="min-h-[75vh] flex flex-col items-center justify-center space-y-3">
-        <Loader2 className="w-8 h-8 animate-spin text-amber-500" />
+        <Loader2 className="w-8 h-8 animate-spin text-emerald-700" />
         <p className="text-sm font-semibold text-slate-600">
           Loading live ticket and kitchen status...
         </p>
@@ -253,7 +339,7 @@ export default function OrderTrackingPage() {
         </div>
 
         {/* Big Token Number Hero Card */}
-        <div className="bg-gradient-to-tr from-amber-500 via-amber-600 to-rose-600 rounded-3xl p-8 text-white shadow-xl shadow-amber-900/15 text-center relative overflow-hidden ring-4 ring-amber-400/20">
+        <div className="bg-gradient-to-br from-emerald-800 via-emerald-700 to-emerald-900 rounded-3xl p-7 sm:p-8 text-white shadow-xl shadow-emerald-900/15 text-center relative overflow-hidden">
           <div className="absolute -top-10 -right-10 w-40 h-40 bg-white/10 rounded-full blur-2xl pointer-events-none" />
           <div className="relative z-10">
             <span className="text-xs font-black uppercase tracking-widest text-amber-100 bg-white/20 px-3.5 py-1 rounded-full backdrop-blur-md border border-white/20">
@@ -266,7 +352,21 @@ export default function OrderTrackingPage() {
 
             <p className="text-xs text-amber-100 font-medium">
               Order #{order.id} • {order.shop?.name || 'Restaurant Outlet'}
+              {order.tableNumber ? ` • Table #${order.tableNumber}` : ''}
             </p>
+
+            {/* Estimated Prep Time Pill */}
+            {(order.orderStatus === 'CONFIRMED' || order.orderStatus === 'PREPARING') &&
+              minutesLeft !== null && (
+                <div className="mt-4 inline-flex items-center gap-2 bg-white/20 backdrop-blur-md border border-white/30 px-4 py-2 rounded-2xl text-xs font-extrabold text-white">
+                  <Clock className="w-4 h-4 text-amber-200" />
+                  <span>
+                    {minutesLeft > 0
+                      ? `Est. Ready in ~${minutesLeft} mins`
+                      : 'Wrapping up in kitchen...'}
+                  </span>
+                </div>
+              )}
 
             {order.orderStatus === 'READY' && (
               <div className="mt-4 p-3.5 bg-white text-slate-900 rounded-2xl font-black text-sm flex items-center justify-center gap-2 shadow-xl animate-bounce">
@@ -277,33 +377,27 @@ export default function OrderTrackingPage() {
           </div>
         </div>
 
-        {/* Create Food Story Call-To-Action Banner */}
-        <div className="bg-gradient-to-r from-purple-950 via-slate-900 to-pink-950 border border-pink-500/30 rounded-3xl p-5 sm:p-6 flex flex-col sm:flex-row items-center justify-between gap-4 text-white shadow-xl shadow-purple-950/20">
-          <div className="flex items-center gap-3.5 text-center sm:text-left">
-            <div className="w-12 h-12 rounded-2xl bg-gradient-to-tr from-purple-500 via-pink-500 to-orange-400 flex items-center justify-center text-white shrink-0 shadow-lg shadow-pink-500/30">
-              <Camera className="w-6 h-6" />
+        {/* Minimal Share Food Story Row */}
+        <div className="bg-white border border-stone-200 rounded-2xl p-4 flex items-center justify-between gap-3 shadow-xs">
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="w-10 h-10 rounded-xl bg-emerald-50 text-emerald-700 flex items-center justify-center shrink-0">
+              <Camera className="w-5 h-5" />
             </div>
-            <div>
-              <div className="flex items-center justify-center sm:justify-start gap-2">
-                <h4 className="font-black text-sm sm:text-base text-white">
-                  Share Your Food Story
-                </h4>
-                <span className="text-[10px] font-black uppercase px-2 py-0.5 rounded-full bg-gradient-to-r from-pink-500 to-orange-500 text-white shadow-xs">
-                  9:16 Story
-                </span>
-              </div>
-              <p className="text-xs text-slate-300 mt-0.5">
-                Generate an Instagram & WhatsApp Story with your token, dishes, and stickers!
+            <div className="min-w-0">
+              <h4 className="font-extrabold text-sm text-stone-900 truncate">
+                Share Your Food Story
+              </h4>
+              <p className="text-xs text-stone-500 truncate">
+                Download a 9:16 story card for Instagram or WhatsApp
               </p>
             </div>
           </div>
 
           <button
             onClick={handleOpenStory}
-            className="w-full sm:w-auto px-5 py-3 bg-gradient-to-r from-pink-500 via-purple-600 to-indigo-600 hover:from-pink-600 hover:to-indigo-700 text-white font-extrabold text-xs rounded-2xl shadow-lg shadow-purple-600/30 transition flex items-center justify-center gap-2 cursor-pointer shrink-0 transform hover:scale-[1.02]"
+            className="px-4 py-2 bg-stone-900 hover:bg-stone-800 text-white font-extrabold text-xs rounded-xl transition cursor-pointer shrink-0"
           >
-            <Camera className="w-4 h-4" />
-            <span>Create My Food Story 📸</span>
+            Create Story
           </button>
         </div>
 
@@ -330,7 +424,7 @@ export default function OrderTrackingPage() {
                   <div
                     className={`w-10 h-10 rounded-2xl flex items-center justify-center shrink-0 z-10 transition-all ${
                       isCurrent
-                        ? 'bg-amber-500 text-white shadow-md shadow-amber-500/30 ring-4 ring-amber-100 scale-110'
+                        ? 'bg-emerald-700 text-white shadow-md shadow-emerald-700/30 ring-4 ring-emerald-100 scale-105'
                         : isPassed
                         ? 'bg-emerald-500 text-white'
                         : 'bg-slate-100 text-slate-400 border border-slate-200'
@@ -421,13 +515,129 @@ export default function OrderTrackingPage() {
               </div>
             )}
             <div className="flex justify-between font-extrabold text-sm text-slate-900 pt-2 border-t border-slate-100">
-              <span>Total Paid</span>
-              <span className="text-red-700 font-black font-display text-base">
+              <span>{order.paymentStatus === 'PAID' ? 'Total Paid' : 'Total Payable'}</span>
+              <span className="text-emerald-700 font-black font-display text-base">
                 ₹{Number(order.totalAmount ?? order.total ?? order.subtotal ?? 0).toFixed(2)}
               </span>
             </div>
+
+            {order.paymentStatus !== 'PAID' && order.orderStatus !== 'CANCELLED' && (
+              <div className="pt-3">
+                <button
+                  type="button"
+                  onClick={handlePayBillNow}
+                  disabled={isPayingBill}
+                  className="w-full py-3.5 px-4 bg-emerald-700 hover:bg-emerald-800 text-white font-black text-xs uppercase tracking-wider rounded-2xl shadow-lg shadow-emerald-700/20 transition flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
+                >
+                  {isPayingBill ? (
+                    <Loader2 className="w-4 h-4 animate-spin" />
+                  ) : (
+                    <CreditCard className="w-4 h-4" />
+                  )}
+                  <span>
+                    Pay Bill Online Now (₹{Number(order.totalAmount ?? order.total ?? 0).toFixed(2)})
+                  </span>
+                </button>
+              </div>
+            )}
           </div>
         </div>
+
+        {/* Swiggy-Style Post-Order Rating & Review */}
+        {order.orderStatus === 'COMPLETED' && (
+          <div className="bg-white rounded-3xl p-6 sm:p-8 border border-slate-200 shadow-xs">
+            {order.review ? (
+              <div className="text-center space-y-2">
+                <div className="inline-flex items-center gap-1.5 bg-emerald-50 text-emerald-700 px-3 py-1 rounded-full text-xs font-extrabold">
+                  <Star className="w-3.5 h-3.5 fill-current" />
+                  <span>Rated {order.review.rating}/5</span>
+                </div>
+                <h3 className="font-black text-slate-900 text-base">Thank you for your feedback!</h3>
+                {order.review.comment && (
+                  <p className="text-xs text-slate-500 italic">&ldquo;{order.review.comment}&rdquo;</p>
+                )}
+              </div>
+            ) : (
+              <form onSubmit={handleSubmitReview} className="space-y-4">
+                <div className="text-center">
+                  <span className="text-[10px] font-black uppercase tracking-wider text-emerald-700">
+                    How was your food?
+                  </span>
+                  <h3 className="font-black text-slate-900 text-lg mt-0.5">
+                    Rate {order.shop?.name || 'this hotel'}
+                  </h3>
+                </div>
+
+                {/* Star Selector */}
+                <div className="flex items-center justify-center gap-2">
+                  {[1, 2, 3, 4, 5].map((star) => (
+                    <button
+                      key={star}
+                      type="button"
+                      onClick={() => setRatingValue(star)}
+                      className="p-1.5 cursor-pointer transition-transform hover:scale-110"
+                    >
+                      <Star
+                        className={`w-8 h-8 ${
+                          star <= ratingValue
+                            ? 'text-amber-400 fill-amber-400'
+                            : 'text-slate-200'
+                        }`}
+                      />
+                    </button>
+                  ))}
+                </div>
+
+                {/* Quick Tags */}
+                <div className="flex flex-wrap justify-center gap-2">
+                  {['Fast Prep', 'Tasty Food', 'Great Packaging', 'Friendly Service', 'Value for Money'].map(
+                    (tag) => {
+                      const active = selectedTags.includes(tag);
+                      return (
+                        <button
+                          key={tag}
+                          type="button"
+                          onClick={() =>
+                            setSelectedTags((prev) =>
+                              active ? prev.filter((t) => t !== tag) : [...prev, tag]
+                            )
+                          }
+                          className={`px-3 py-1.5 rounded-full text-xs font-bold border transition cursor-pointer ${
+                            active
+                              ? 'bg-emerald-700 text-white border-emerald-700'
+                              : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100'
+                          }`}
+                        >
+                          {tag}
+                        </button>
+                      );
+                    }
+                  )}
+                </div>
+
+                <textarea
+                  value={reviewComment}
+                  onChange={(e) => setReviewComment(e.target.value)}
+                  rows={2}
+                  placeholder="Share anything about the food or speed (optional)..."
+                  className="w-full text-xs p-3 rounded-2xl border border-slate-200 focus:outline-hidden focus:ring-2 focus:ring-emerald-700"
+                />
+
+                {reviewMessage && (
+                  <p className="text-xs text-center font-bold text-rose-600">{reviewMessage}</p>
+                )}
+
+                <button
+                  type="submit"
+                  disabled={isSubmittingReview}
+                  className="w-full py-3 bg-stone-900 hover:bg-stone-800 text-white font-black text-xs uppercase tracking-wider rounded-2xl transition cursor-pointer disabled:opacity-50"
+                >
+                  {isSubmittingReview ? 'Submitting...' : 'Submit Rating'}
+                </button>
+              </form>
+            )}
+          </div>
+        )}
       </div>
 
       {/* Instagram-Style Food Story Modal */}

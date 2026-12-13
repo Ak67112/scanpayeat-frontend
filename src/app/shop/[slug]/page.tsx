@@ -31,6 +31,10 @@ import {
   Calendar,
   ShoppingBag,
   Utensils,
+  Star,
+  Plus,
+  Minus,
+  Info,
 } from 'lucide-react';
 
 export default function ShopMenuPage() {
@@ -42,6 +46,7 @@ export default function ShopMenuPage() {
   const queryToken = searchParams
     ? searchParams.get('t') || searchParams.get('token') || searchParams.get('table')
     : null;
+  const entryMode = searchParams ? searchParams.get('mode') : null;
 
   // Detect whether the slug param itself is an encrypted token (Stealth / Hide Shop Name mode: /shop/[token])
   const stealthInfo = React.useMemo(() => {
@@ -59,7 +64,18 @@ export default function ShopMenuPage() {
   const effectiveSlug = stealthInfo?.slug || rawSlug;
   const activeToken = stealthInfo ? rawSlug : (pathToken || queryToken);
 
-  const { totalItems, subtotal, setIsCartOpen, tableNumber, setTableNumber, orderType, setOrderType } = useCart();
+  const {
+    totalItems,
+    subtotal,
+    setIsCartOpen,
+    tableNumber,
+    setTableNumber,
+    orderType,
+    setOrderType,
+    addToCart,
+    updateQuantity,
+    getItemQuantity,
+  } = useCart();
 
   const [shop, setShop] = useState<Shop | null>(null);
   const [categories, setCategories] = useState<Category[]>([]);
@@ -71,6 +87,10 @@ export default function ShopMenuPage() {
   const [lightboxImage, setLightboxImage] = useState<string | null>(null);
   const [isAmbienceOpen, setIsAmbienceOpen] = useState(false);
   const [showTableBookingModal, setShowTableBookingModal] = useState(false);
+  const [showModeChoiceModal, setShowModeChoiceModal] = useState(false);
+  const [hasPromptedMode, setHasPromptedMode] = useState(false);
+  const [isMenuPopupOpen, setIsMenuPopupOpen] = useState(false);
+  const [pickingTableInModal, setPickingTableInModal] = useState(false);
 
   // Table QR Verification State
   const [verifiedTable, setVerifiedTable] = useState<string | null>(null);
@@ -109,6 +129,7 @@ export default function ShopMenuPage() {
     if (stealthInfo && stealthInfo.table) {
       setVerifiedTable(stealthInfo.table);
       setTableNumber(stealthInfo.table);
+      setOrderType('DINE_IN');
       setTableVerificationFailed(false);
       return;
     }
@@ -117,6 +138,7 @@ export default function ShopMenuPage() {
       if (res.valid && res.table) {
         setVerifiedTable(res.table);
         setTableNumber(res.table);
+        setOrderType('DINE_IN');
         setTableVerificationFailed(false);
       } else {
         setTableVerificationFailed(true);
@@ -178,12 +200,26 @@ export default function ShopMenuPage() {
 
       setProducts(prodsList);
 
-      // Default orderType intelligently based on shop's enabled services
+      // Default orderType intelligently based on entryMode, table QR, or shop's enabled services
       if (data.shop) {
-        if (!data.shop.hasDining && data.shop.hasTakeaway !== false) {
+        if (entryMode === 'pickup') {
+          setOrderType('TAKEAWAY');
+        } else if (entryMode === 'book-table' && data.shop.hasDining) {
+          setOrderType('DINE_IN');
+          setShowTableBookingModal(true);
+        } else if (!data.shop.hasDining && data.shop.hasTakeaway !== false) {
           setOrderType('TAKEAWAY');
         } else if (data.shop.hasDining && data.shop.hasTakeaway === false) {
           setOrderType('DINE_IN');
+        } else if (
+          data.shop.hasDining &&
+          data.shop.hasTakeaway !== false &&
+          !activeToken &&
+          !entryMode &&
+          !hasPromptedMode
+        ) {
+          setShowModeChoiceModal(true);
+          setHasPromptedMode(true);
         }
       }
     };
@@ -292,397 +328,263 @@ export default function ShopMenuPage() {
     <div className="bg-[#FAF7F2] min-h-screen pb-32 overflow-x-hidden w-full max-w-full text-[#18181B]">
       <CartDrawer shop={shop} />
 
-      {/* Shop Header Banner */}
-      <div className="bg-white border-b border-[#E8DFC8]">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-10">
-          <div className="flex flex-col md:flex-row md:items-center justify-between gap-5">
-            <div className="flex items-center space-x-4 sm:space-x-5">
-              {shop.logoUrl ? (
-                <img
-                  src={shop.logoUrl}
-                  alt={shop.name}
-                  className="w-16 h-16 sm:w-20 sm:h-20 rounded-3xl object-cover shadow-xl border-2 border-white shrink-0 ring-2 ring-red-100"
-                />
-              ) : (
-                <div className="w-16 h-16 sm:w-20 sm:h-20 rounded-3xl bg-gradient-to-tr from-red-700 to-rose-600 text-white flex items-center justify-center font-black text-3xl shadow-xl shadow-red-700/20 font-display shrink-0 border-2 border-white">
-                  {shop.name.charAt(0)}
-                </div>
-              )}
-              <div className="min-w-0">
-                <div className="flex items-center gap-2 flex-wrap">
-                  <h1 className="text-2xl sm:text-4xl font-black text-slate-950 truncate font-display">
-                    {shop.name}
-                  </h1>
-                  {shop.isQrActive !== false ? (
-                    <span className="bg-emerald-100 text-emerald-900 text-[10px] sm:text-[11px] font-extrabold px-3 py-1 rounded-full border border-emerald-300 flex items-center gap-1.5 shrink-0">
-                      <Sparkles className="w-3.5 h-3.5 text-emerald-700" /> Kitchen Open
-                    </span>
-                  ) : (
-                    <span className="bg-rose-100 text-rose-900 text-[10px] sm:text-[11px] font-extrabold px-3 py-1 rounded-full border border-rose-300 flex items-center gap-1.5 shrink-0">
-                      <AlertCircle className="w-3.5 h-3.5 text-rose-700" /> QR Ordering Paused
-                    </span>
-                  )}
-                </div>
-
-                <div className="mt-2 flex flex-wrap items-center gap-y-1.5 gap-x-4 text-xs text-stone-500 font-medium">
-                  {shop.address && (
-                    <span className="flex items-center gap-1.5 truncate max-w-xs sm:max-w-none">
-                      <MapPin className="w-3.5 h-3.5 text-red-700 shrink-0" />
-                      <span className="truncate">{shop.address}</span>
-                    </span>
-                  )}
-                  {shop.phone && (
-                    <span className="flex items-center gap-1.5">
-                      <Phone className="w-3.5 h-3.5 text-red-700 shrink-0" />
-                      <span>{shop.phone}</span>
-                    </span>
-                  )}
-                  <span className="flex items-center gap-1.5">
-                    <Clock className="w-3.5 h-3.5 text-red-700 shrink-0" />
-                    <span>Table QR {shop.isQrActive !== false ? 'Activated' : 'Paused'}</span>
-                  </span>
-                </div>
-              </div>
-            </div>
+      {/* Minimal Borderless Outlet Strip (No boxy card — Logo & Name are in the Sticky Header) */}
+      <div className="max-w-6xl mx-auto px-4 sm:px-6 pt-3 pb-1">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-stone-600 font-medium min-w-0">
+            {(shop.averageRating ?? 0) > 0 && (
+              <span className="inline-flex items-center gap-1 bg-emerald-700 text-white text-[11px] font-extrabold px-2 py-0.5 rounded-lg">
+                <Star className="w-3 h-3 fill-current" />
+                <span>{shop.averageRating}</span>
+              </span>
+            )}
+            <span className="inline-flex items-center gap-1 text-stone-800 font-bold">
+              <Clock className="w-3.5 h-3.5 text-emerald-700" />
+              <span>{shop.defaultPrepMinutes || 15} mins</span>
+            </span>
+            {shop.address && (
+              <span className="inline-flex items-center gap-1 truncate max-w-[200px] sm:max-w-md text-stone-500">
+                <MapPin className="w-3.5 h-3.5 text-stone-400 shrink-0" />
+                <span className="truncate">{shop.address}</span>
+              </span>
+            )}
           </div>
 
-          {/* Warning banner if QR ordering is paused / below limit */}
-          {shop.isQrActive === false && (
-            <div className="mt-4 p-4 sm:p-5 bg-rose-50 border-2 border-rose-300 rounded-2xl flex items-start gap-3.5 text-rose-900 shadow-xs animate-in fade-in">
-              <div className="p-2 bg-rose-100 text-rose-700 rounded-xl shrink-0 mt-0.5">
-                <AlertCircle className="w-5 h-5" />
-              </div>
-              <div>
-                <h3 className="font-display font-black text-sm uppercase tracking-wide text-rose-950">
-                  Online QR Ordering is Currently Paused
-                </h3>
-                <p className="text-xs text-rose-800 mt-0.5 font-medium leading-relaxed">
-                  {shop.qrClosedReason || 'This outlet is currently not accepting online QR payments. Please place your order directly at the restaurant counter.'}
-                </p>
-              </div>
-            </div>
-          )}
-
-          {/* Kitchen Ordering Paused Banner */}
-          {shop.isOrderingEnabled === false && (
-            <div className="mt-4 p-4 sm:p-5 bg-amber-500 text-white rounded-2xl flex items-start gap-3.5 shadow-md animate-in fade-in">
-              <div className="p-2 bg-white/20 text-white rounded-xl shrink-0 mt-0.5">
-                <AlertCircle className="w-5 h-5" />
-              </div>
-              <div>
-                <h3 className="font-display font-black text-sm uppercase tracking-wide">
-                  Kitchen Ordering is Currently Paused
-                </h3>
-                <p className="text-xs text-amber-50 mt-0.5 font-medium leading-relaxed">
-                  The restaurant has temporarily paused taking online orders. You can browse all dishes and prices below, but checkout is disabled until ordering resumes.
-                </p>
-              </div>
-            </div>
-          )}
-
-          {/* Verified Table Banner */}
-          {verifiedTable && (
-            <div className="mt-4 p-3.5 sm:p-4 bg-gradient-to-r from-amber-500 via-amber-600 to-amber-700 text-white rounded-2xl flex items-center justify-between shadow-lg shadow-amber-600/20 border border-amber-400">
-              <div className="flex items-center gap-3">
-                <span className="text-2xl">🍽️</span>
-                <div>
-                  <div className="flex items-center gap-2">
-                    <span className="font-display font-black text-base tracking-tight">
-                      Table #{verifiedTable}
-                    </span>
-                    <span className="bg-white/25 px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider text-amber-100 border border-white/30">
-                      ✓ QR Verified
-                    </span>
-                  </div>
-                  <span className="text-[11px] text-amber-100 font-medium block">
-                    Orders will be served straight to your table
-                  </span>
-                </div>
-              </div>
-              <span className="text-xs font-bold bg-white text-amber-900 px-3 py-1.5 rounded-xl shadow-xs hidden sm:inline-block">
-                Dine-in Order
-              </span>
-            </div>
-          )}
-
-          {/* Table Verification Failed */}
-          {tableVerificationFailed && (
-            <div className="mt-4 p-3 bg-rose-50 border border-rose-300 rounded-2xl flex items-center gap-2.5 text-rose-900 text-xs">
-              <AlertCircle className="w-4 h-4 text-rose-700 shrink-0" />
-              <span>
-                <strong>Unverified Table Code:</strong> The table code in your link could not be authenticated. Please scan the QR standee on your dining table.
-              </span>
-            </div>
-          )}
-
-          {/* Dining & BookMyShow-style Table Pre-Booking (Only when Dining is enabled) */}
-          {shop.hasDining && !verifiedTable && !tableVerificationFailed && (
-            <div className="mt-4 p-3.5 sm:p-4 bg-gradient-to-r from-amber-50 via-orange-50/70 to-amber-50 border border-amber-300 rounded-2xl flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-amber-950 text-xs shadow-2xs">
-              <div className="flex items-start sm:items-center gap-2.5">
-                <span className="text-xl shrink-0">🍽️</span>
-                <div>
-                  <strong className="font-display text-sm block text-amber-950">
-                    Dine-In Available ({shop.tableCount || 0} Tables)
-                  </strong>
-                  <span className="text-[11px] text-amber-800 font-medium">
-                    Scan your table QR or preview live table availability and pre-book your table before arriving.
-                  </span>
-                </div>
-              </div>
-              {(shop.tableCount || 0) > 0 && (
-                <button
-                  type="button"
-                  onClick={() => setShowTableBookingModal(true)}
-                  className="px-4 py-2.5 bg-red-700 hover:bg-red-800 text-white font-black text-xs uppercase tracking-wider rounded-xl shadow-md transition flex items-center justify-center gap-1.5 shrink-0 cursor-pointer"
-                >
-                  <Calendar className="w-3.5 h-3.5" />
-                  <span>Book Dining Table</span>
-                </button>
-              )}
-            </div>
-          )}
-
-          {/* Service Mode & Payment Method Quick Badges (Dine-In / Takeaway / Instant Token vs Pay First) */}
-          <div className="mt-3 flex flex-wrap items-center justify-between gap-2.5">
+          <div className="flex items-center gap-2 flex-wrap">
             {(shop.hasDining || shop.hasTakeaway !== false) && (
-              <div className="inline-flex items-center bg-[#FAF7F2] p-1 rounded-xl border border-[#E8DFC8] gap-1">
+              <div className="inline-flex items-center bg-white/80 p-0.5 rounded-full border border-[#E8DFC8] gap-0.5">
                 {shop.hasDining && (
                   <button
                     type="button"
                     onClick={() => setOrderType('DINE_IN')}
-                    className={`px-3 py-1.5 rounded-lg text-[11px] font-black transition cursor-pointer flex items-center gap-1.5 ${
+                    className={`px-2.5 py-1 rounded-full text-[11px] font-extrabold transition cursor-pointer flex items-center gap-1 ${
                       orderType === 'DINE_IN'
-                        ? 'bg-red-700 text-white shadow-xs'
-                        : 'text-stone-700 hover:bg-white'
+                        ? 'bg-emerald-700 text-white shadow-xs'
+                        : 'text-stone-600 hover:text-stone-900'
                     }`}
                   >
                     <Utensils className="w-3 h-3" />
-                    <span>Dine-In{tableNumber ? ` (T#${tableNumber})` : ''}</span>
+                    <span>Dine-In{tableNumber ? ` #${tableNumber}` : ''}</span>
                   </button>
                 )}
                 {shop.hasTakeaway !== false && (
                   <button
                     type="button"
                     onClick={() => setOrderType('TAKEAWAY')}
-                    className={`px-3 py-1.5 rounded-lg text-[11px] font-black transition cursor-pointer flex items-center gap-1.5 ${
+                    className={`px-2.5 py-1 rounded-full text-[11px] font-extrabold transition cursor-pointer flex items-center gap-1 ${
                       orderType === 'TAKEAWAY' || !shop.hasDining
                         ? 'bg-emerald-700 text-white shadow-xs'
-                        : 'text-stone-700 hover:bg-white'
+                        : 'text-stone-600 hover:text-stone-900'
                     }`}
                   >
                     <ShoppingBag className="w-3 h-3" />
-                    <span>Food Takeaway</span>
+                    <span>Pickup</span>
                   </button>
                 )}
               </div>
             )}
 
-            <span className="text-[11px] font-bold px-3 py-1.5 rounded-xl bg-stone-100 text-stone-700 border border-stone-200">
-              {shop.requireOnlinePayment !== false
-                ? '💳 Pay Online → Token Issued'
-                : '🎟️ Instant Token → Pay at Counter'}
+            {shop.hasDining && (shop.tableCount || 0) > 0 && !verifiedTable && (
+              <button
+                type="button"
+                onClick={() => setShowTableBookingModal(true)}
+                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 text-[11px] font-extrabold transition cursor-pointer"
+              >
+                <Calendar className="w-3 h-3" />
+                <span>Book Table</span>
+              </button>
+            )}
+
+            {(ambienceList.length > 0 || shop.description) && (
+              <button
+                type="button"
+                onClick={() => setIsAmbienceOpen(true)}
+                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-white hover:bg-stone-100 text-stone-700 border border-[#E8DFC8] text-[11px] font-bold transition cursor-pointer"
+              >
+                <Info className="w-3 h-3 text-emerald-700" />
+                <span>About</span>
+              </button>
+            )}
+          </div>
+        </div>
+
+        {shop.isQrActive === false && (
+          <div className="mt-2.5 p-3 bg-rose-50 border border-rose-200 text-rose-900 rounded-2xl text-xs font-semibold flex items-center gap-2">
+            <AlertCircle className="w-4 h-4 text-rose-700 shrink-0" />
+            <span>{shop.qrClosedReason || 'Online ordering is currently paused.'}</span>
+          </div>
+        )}
+        {shop.isOrderingEnabled === false && (
+          <div className="mt-2.5 p-3 bg-amber-50 border border-amber-200 text-amber-900 rounded-2xl text-xs font-semibold flex items-center gap-2">
+            <AlertCircle className="w-4 h-4 text-amber-700 shrink-0" />
+            <span>Kitchen ordering is temporarily paused. You can browse the menu below.</span>
+          </div>
+        )}
+        {verifiedTable && (
+          <div className="mt-2.5 px-3.5 py-2 bg-emerald-50 border border-emerald-200 text-emerald-900 rounded-2xl text-xs font-bold flex items-center justify-between">
+            <span>
+              {orderType === 'TAKEAWAY'
+                ? `Pickup Mode • Counter collection (Scanned at Table #${verifiedTable})`
+                : `✓ Verified Table #${verifiedTable} • Order & pay after your meal`}
             </span>
+          </div>
+        )}
+        {tableVerificationFailed && (
+          <div className="mt-2.5 p-3 bg-rose-50 border border-rose-200 text-rose-900 rounded-2xl text-xs flex items-center gap-2">
+            <AlertCircle className="w-4 h-4 text-rose-700 shrink-0" />
+            <span>Unverified table code. Please scan the QR standee on your table.</span>
+          </div>
+        )}
+      </div>
+
+      {/* Clean Swiggy-Style Search Bar */}
+      <div className="sticky top-16 sm:top-20 z-30 bg-[#FAF7F2]/95 backdrop-blur-md border-b border-[#E8DFC8] py-3">
+        <div className="max-w-6xl mx-auto px-4 sm:px-6 flex items-center justify-between gap-3">
+          <div className="relative w-full">
+            <Search className="w-4 h-4 text-stone-400 absolute left-4 top-1/2 -translate-y-1/2" />
+            <input
+              type="text"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder={`Search for dishes in ${shop.name}...`}
+              className="w-full text-xs sm:text-sm font-medium pl-10 pr-10 py-3 bg-white border border-[#E8DFC8] rounded-2xl focus:outline-hidden focus:ring-2 focus:ring-emerald-700 shadow-2xs transition"
+            />
+            {searchQuery && (
+              <button
+                type="button"
+                onClick={() => setSearchQuery('')}
+                className="absolute right-3.5 top-1/2 -translate-y-1/2 text-stone-400 hover:text-stone-700 cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            )}
           </div>
         </div>
       </div>
 
-      {/* Restaurant Ambition & Ambience Showcase */}
-      {(shop.description || (shop.ambienceImages && shop.ambienceImages.length > 0)) && (
-        <div className="bg-[#F5EFE6] border-b border-[#E8DFC8]">
-          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-5 sm:py-6">
-            <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 mb-3">
-              <div className="flex items-center gap-2">
-                <span className="p-1.5 rounded-lg bg-red-100 text-red-700">
-                  <Sparkles className="w-4 h-4" />
-                </span>
-                <h2 className="text-sm sm:text-base font-black text-slate-900 font-display uppercase tracking-wide">
-                  Dining Ambience &amp; Culinary Ambition
-                </h2>
-                {shop.ambienceImages && shop.ambienceImages.length > 0 && (
-                  <span className="text-[11px] font-bold text-red-800 bg-red-100 px-2.5 py-0.5 rounded-full">
-                    {shop.ambienceImages.length} Photos
-                  </span>
-                )}
-              </div>
-
-              {shop.description && (
-                <button
-                  onClick={() => setIsAmbienceOpen((prev) => !prev)}
-                  className="text-xs font-bold text-red-700 hover:text-red-900 flex items-center gap-1 self-start md:self-auto cursor-pointer"
-                >
-                  <span>{isAmbienceOpen ? 'Hide Restaurant Story' : 'Read Our Culinary Story'}</span>
-                  <ChevronRight
-                    className={`w-3.5 h-3.5 transition-transform ${isAmbienceOpen ? 'rotate-90' : ''}`}
-                  />
-                </button>
-              )}
-            </div>
-
-            {/* Expandable / Featured Culinary Philosophy Story */}
-            {shop.description && (isAmbienceOpen || (!shop.ambienceImages || shop.ambienceImages.length === 0)) && (
-              <div className="mb-4 p-4 sm:p-5 bg-white rounded-2xl border border-[#E8DFC8] shadow-xs relative overflow-hidden animate-in fade-in duration-200">
-                <div className="flex items-start gap-3">
-                  <div className="p-2 rounded-xl bg-red-50 text-red-700 shrink-0">
-                    <Quote className="w-5 h-5" />
-                  </div>
-                  <div className="space-y-1.5 flex-1">
-                    <p className="text-xs sm:text-sm text-stone-700 font-medium leading-relaxed italic">
-                      &ldquo;{shop.description}&rdquo;
-                    </p>
-                    <div className="flex items-center gap-2 pt-1">
-                      <span className="text-[11px] font-black text-slate-900">
-                        — {shop.name} Culinary &amp; Hospitality Team
-                      </span>
-                    </div>
-                  </div>
-                </div>
-              </div>
-            )}
-
-            {/* Ambience Photos Carousel - Classic Gallery Row */}
-            {ambienceList.length > 0 && (
-              <div className="relative group/carousel pt-1">
-                {/* Carousel Top Navigation Bar */}
-                <div className="flex items-center justify-between mb-3">
-                  <div className="text-xs text-stone-500 font-medium flex items-center gap-1.5">
-                    <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
-                    <span>Swipe or click arrows to explore our dining space</span>
-                  </div>
-
-                  {ambienceList.length > 1 && (
-                    <div className="flex items-center gap-2">
-                      <button
-                        type="button"
-                        onClick={() => scrollAmbience('prev')}
-                        className="p-2 rounded-xl bg-white hover:bg-stone-100 text-stone-700 border border-[#E8DFC8] shadow-xs transition cursor-pointer flex items-center justify-center hover:scale-105 active:scale-95"
-                        title="Previous photo"
-                      >
-                        <ChevronLeft className="w-4 h-4" />
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => scrollAmbience('next')}
-                        className="p-2 rounded-xl bg-white hover:bg-stone-100 text-stone-700 border border-[#E8DFC8] shadow-xs transition cursor-pointer flex items-center justify-center hover:scale-105 active:scale-95"
-                        title="Next photo"
-                      >
-                        <ChevronRight className="w-4 h-4" />
-                      </button>
-                    </div>
-                  )}
-                </div>
-
-                {/* Sliding Track */}
-                <div
-                  ref={ambienceRef}
-                  className="flex gap-4 overflow-x-auto pb-2 scrollbar-none snap-x snap-mandatory scroll-smooth"
-                >
-                  {ambienceList.map((imgUrl, i) => (
-                    <button
-                      key={i}
-                      type="button"
-                      onClick={() => setLightboxImage(imgUrl)}
-                      className="relative group shrink-0 w-60 sm:w-72 md:w-80 h-36 sm:h-44 md:h-48 rounded-2xl overflow-hidden border-2 border-white shadow-xs hover:shadow-md transition snap-start cursor-pointer focus:outline-hidden"
-                    >
-                      <img
-                        src={imgUrl}
-                        alt={`Ambience ${i + 1}`}
-                        className="w-full h-full object-cover group-hover:scale-105 transition duration-500"
-                      />
-                      <div className="absolute inset-0 bg-gradient-to-t from-black/75 via-transparent to-transparent opacity-0 group-hover:opacity-100 transition duration-200 flex items-end justify-between p-3">
-                        <span className="text-[11px] font-bold text-white bg-black/50 px-2.5 py-1 rounded-md backdrop-blur-xs flex items-center gap-1.5">
-                          <ImageIcon className="w-3.5 h-3.5 text-amber-400" />
-                          <span>Photo #{i + 1}</span>
-                        </span>
-                        <span className="text-[10px] text-white/90 font-medium">Click to view</span>
-                      </div>
-                    </button>
-                  ))}
-                </div>
-
-                {/* Dot Indicators */}
-                {ambienceList.length > 1 && (
-                  <div className="flex items-center justify-center gap-1.5 pt-3">
-                    {ambienceList.map((_, dotIdx) => (
-                      <button
-                        key={dotIdx}
-                        type="button"
-                        onClick={() => {
-                          setCurrentAmbienceIdx(dotIdx);
-                          if (ambienceRef.current) {
-                            const cardWidth = 320;
-                            ambienceRef.current.scrollTo({
-                              left: dotIdx * cardWidth,
-                              behavior: 'smooth',
-                            });
-                          }
-                        }}
-                        className={`h-2 rounded-full transition-all duration-300 cursor-pointer ${
-                          currentAmbienceIdx === dotIdx
-                            ? 'w-6 bg-red-700'
-                            : 'w-2 bg-stone-300 hover:bg-stone-400'
-                        }`}
-                        title={`Go to slide ${dotIdx + 1}`}
-                      />
-                    ))}
-                  </div>
-                )}
-              </div>
-            )}
-          </div>
-        </div>
-      )}
-
-      {/* Filter Bar & Search */}
-      <div className="sticky top-20 z-30 bg-[#FAF7F2]/95 backdrop-blur-md border-b border-[#E8DFC8] py-3.5">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col sm:flex-row items-center justify-between gap-3">
-          {/* Category Tabs */}
-          <div className="flex items-center space-x-2 overflow-x-auto w-full sm:w-auto pb-1.5 sm:pb-0 scrollbar-none">
-            <button
-              onClick={() => setSelectedCategoryId(null)}
-              className={`px-4 py-2 rounded-xl text-xs font-black uppercase tracking-wider transition whitespace-nowrap cursor-pointer shrink-0 font-display ${
-                selectedCategoryId === null
-                  ? 'bg-red-700 text-white shadow-md shadow-red-700/25'
-                  : 'bg-white text-stone-700 hover:bg-stone-50 border border-[#E8DFC8]'
-              }`}
-            >
-              All Items ({products.length})
-            </button>
+      {/* Popeyes / Toing-Style Visual Category Strip + Top Picks Grid */}
+      {!searchQuery.trim() && categories.length > 0 && products.length > 0 && (
+        <div className="max-w-6xl mx-auto px-4 sm:px-6 pt-5 space-y-6">
+          {/* Visual Category Strip with "FROM ₹X" Badges */}
+          <div className="flex items-stretch gap-3 overflow-x-auto pb-2 scrollbar-none">
             {categories.map((cat) => {
-              const count = products.filter((p) => p.categoryId === cat.id).length;
+              const catItems = products.filter((p) => p.categoryId === cat.id);
+              if (catItems.length === 0) return null;
+              const minPrice = Math.min(...catItems.map((p) => Number(p.price)));
+              const thumb =
+                catItems.find((p) => p.imageUrl)?.imageUrl ||
+                'https://images.unsplash.com/photo-1546069901-ba9599a7e63c?w=300';
               return (
                 <button
                   key={cat.id}
-                  onClick={() => setSelectedCategoryId(cat.id)}
-                  className={`px-4 py-2 rounded-xl text-xs font-black uppercase tracking-wider transition whitespace-nowrap cursor-pointer shrink-0 font-display ${
-                    selectedCategoryId === cat.id
-                      ? 'bg-red-700 text-white shadow-md shadow-red-700/25'
-                      : 'bg-white text-stone-700 hover:bg-stone-50 border border-[#E8DFC8]'
-                  }`}
+                  type="button"
+                  onClick={() => {
+                    const el = document.getElementById(`cat-section-${cat.id}`);
+                    if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                  }}
+                  className="shrink-0 w-24 sm:w-28 bg-white rounded-2xl border border-[#E8DFC8] p-2 flex flex-col items-center text-center shadow-2xs hover:shadow-md hover:border-emerald-400 transition cursor-pointer group"
                 >
-                  {cat.name} ({count})
+                  <span className="text-[11px] font-extrabold text-stone-800 line-clamp-1 mb-1.5">
+                    {cat.name}
+                  </span>
+                  <div className="w-16 h-16 sm:w-18 sm:h-18 rounded-xl overflow-hidden bg-stone-100">
+                    <img
+                      src={thumb}
+                      alt={cat.name}
+                      loading="lazy"
+                      className="w-full h-full object-cover group-hover:scale-105 transition-transform"
+                    />
+                  </div>
+                  <span className="mt-1.5 bg-emerald-700 text-white text-[9px] font-black uppercase tracking-wider px-2 py-0.5 rounded-full">
+                    FROM ₹{minPrice.toFixed(0)}
+                  </span>
                 </button>
               );
             })}
           </div>
 
-          {/* Search Box */}
-          <div className="relative w-full sm:w-72">
-            <Search className="w-4 h-4 text-stone-400 absolute left-3.5 top-3" />
-            <input
-              type="text"
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Search dishes, burgers, juice..."
-              className="w-full text-xs pl-9 pr-4 py-2.5 bg-white border border-[#E8DFC8] rounded-xl focus:outline-hidden focus:ring-2 focus:ring-red-700"
-            />
+          {/* 3-Column Visual Quick Picks (like "Meals under ₹99" / Popeyes Picks) */}
+          <div>
+            <div className="flex items-center justify-between mb-3">
+              <h2 className="text-base sm:text-lg font-black text-stone-900 font-display flex items-center gap-1.5">
+                <Flame className="w-4 h-4 text-emerald-700" />
+                <span>Quick Picks</span>
+              </h2>
+              <span className="text-xs font-bold text-emerald-700">Tap + to add</span>
+            </div>
+
+            <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-6 gap-3">
+              {products.slice(0, 6).map((prod) => {
+                const qty = getItemQuantity(prod.id);
+                const canOrder = shop.isQrActive !== false && shop.isOrderingEnabled !== false && prod.isAvailable;
+                return (
+                  <div
+                    key={prod.id}
+                    className="bg-white rounded-2xl border border-[#E8DFC8] p-2 flex flex-col justify-between shadow-2xs"
+                  >
+                    <div className="relative aspect-square w-full rounded-xl overflow-hidden bg-stone-100">
+                      <img
+                        src={
+                          prod.imageUrl ||
+                          'https://images.unsplash.com/photo-1546069901-ba9599a7e63c?w=300'
+                        }
+                        alt={prod.name}
+                        loading="lazy"
+                        className="w-full h-full object-cover"
+                      />
+                      {canOrder && (
+                        <div className="absolute bottom-1.5 right-1.5">
+                          {qty > 0 ? (
+                            <div className="flex items-center bg-emerald-700 text-white rounded-full px-1.5 py-0.5 shadow-md text-[10px] font-black gap-1.5">
+                              <button
+                                type="button"
+                                onClick={() => updateQuantity(prod.id, qty - 1)}
+                                className="cursor-pointer"
+                              >
+                                <Minus className="w-3 h-3" />
+                              </button>
+                              <span>{qty}</span>
+                              <button
+                                type="button"
+                                onClick={() => updateQuantity(prod.id, qty + 1)}
+                                className="cursor-pointer"
+                              >
+                                <Plus className="w-3 h-3" />
+                              </button>
+                            </div>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={() => addToCart(prod, shop.id, shop.slug)}
+                              className="w-7 h-7 rounded-full bg-white text-emerald-700 border border-emerald-600 shadow-md flex items-center justify-center hover:bg-emerald-50 cursor-pointer active:scale-95 transition"
+                              aria-label={`Add ${prod.name}`}
+                            >
+                              <Plus className="w-4 h-4 stroke-[2.5]" />
+                            </button>
+                          )}
+                        </div>
+                      )}
+                    </div>
+                    <div className="mt-2">
+                      <span className="inline-block bg-amber-300/90 text-stone-900 text-[11px] font-black px-1.5 py-0.5 rounded-md">
+                        ₹{Number(prod.price).toFixed(0)}
+                      </span>
+                      <p className="text-xs font-bold text-stone-900 line-clamp-2 mt-1 leading-tight">
+                        {prod.name}
+                      </p>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
           </div>
         </div>
-      </div>
+      )}
 
-      {/* Product Grid */}
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-8 sm:pt-10">
+      {/* Swiggy-Style Grouped Product List */}
+      <div className="max-w-6xl mx-auto px-4 sm:px-6 pt-5 sm:pt-7 pb-28">
         {filteredProducts.length === 0 ? (
-          <div className="text-center py-20 bg-white rounded-3xl border border-[#E8DFC8] p-8 shadow-xs">
+          <div className="text-center py-20 bg-white rounded-3xl border border-stone-200 p-8 shadow-xs">
             <Store className="w-14 h-14 text-stone-300 mx-auto mb-3" />
             <h3 className="text-lg font-black text-slate-900 font-display">No Dishes Found</h3>
             <p className="text-xs text-stone-500 mt-1 max-w-sm mx-auto">
@@ -691,8 +593,39 @@ export default function ShopMenuPage() {
                 : 'No dishes currently listed in this category.'}
             </p>
           </div>
+        ) : selectedCategoryId === null && !searchQuery.trim() && categories.length > 0 ? (
+          <div className="space-y-8">
+            {categories.map((cat) => {
+              const catProducts = filteredProducts.filter((p) => p.categoryId === cat.id);
+              if (catProducts.length === 0) return null;
+              return (
+                <section
+                  key={cat.id}
+                  id={`cat-section-${cat.id}`}
+                  className="scroll-mt-36 space-y-3.5"
+                >
+                  <div className="flex items-center justify-between border-b border-[#E8DFC8] pb-2">
+                    <h2 className="text-base sm:text-lg font-black text-stone-900 font-display">
+                      {cat.name} ({catProducts.length})
+                    </h2>
+                  </div>
+                  <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+                    {catProducts.map((product) => (
+                      <ProductCard
+                        key={product.id}
+                        product={product}
+                        shopId={shop.id}
+                        shopSlug={shop.slug}
+                        isQrActive={shop.isQrActive !== false && shop.isOrderingEnabled !== false}
+                      />
+                    ))}
+                  </div>
+                </section>
+              );
+            })}
+          </div>
         ) : (
-          <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-6 sm:gap-7">
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
             {filteredProducts.map((product) => (
               <ProductCard
                 key={product.id}
@@ -706,32 +639,227 @@ export default function ShopMenuPage() {
         )}
       </div>
 
-      {/* Sticky Floating Cart Indicator for Mobile / Quick Access */}
+      {/* Swiggy-Style Floating Dark MENU Button + Centered Dark Category Popover */}
+      {categories.length > 0 && (
+        <>
+          {isMenuPopupOpen && (
+            <div
+              className="fixed inset-0 z-40 bg-black/35 backdrop-blur-[1px]"
+              onClick={() => setIsMenuPopupOpen(false)}
+            >
+              <div
+                className={`fixed left-1/2 -translate-x-1/2 ${
+                  totalItems > 0 ? 'bottom-40 md:bottom-24' : 'bottom-36 md:bottom-24'
+                } w-[calc(100vw-2rem)] max-w-[420px] bg-[#05070B] text-white rounded-3xl shadow-[0_20px_50px_rgba(0,0,0,0.5)] border border-white/10 py-3 px-2 max-h-[60vh] overflow-y-auto z-50`}
+                onClick={(e) => e.stopPropagation()}
+              >
+                <div className="space-y-0.5">
+                  {categories.map((cat) => {
+                    const count = products.filter((p) => p.categoryId === cat.id).length;
+                    if (count === 0) return null;
+                    return (
+                      <button
+                        key={cat.id}
+                        type="button"
+                        onClick={() => {
+                          setSelectedCategoryId(null);
+                          setSearchQuery('');
+                          setIsMenuPopupOpen(false);
+                          setTimeout(() => {
+                            const el = document.getElementById(`cat-section-${cat.id}`);
+                            if (el) {
+                              el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                            }
+                          }, 50);
+                        }}
+                        className="w-full px-5 py-3 flex items-center justify-between text-left hover:bg-white/10 rounded-2xl transition cursor-pointer"
+                      >
+                        <span className="text-sm font-medium text-white/95">{cat.name}</span>
+                        <span className="text-sm font-semibold text-stone-400">{count}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            </div>
+          )}
+
+          <button
+            type="button"
+            onClick={() => setIsMenuPopupOpen((prev) => !prev)}
+            className={`fixed right-4 md:right-8 z-40 ${
+              totalItems > 0 ? 'bottom-36 md:bottom-24' : 'bottom-20 md:bottom-8'
+            } w-15 h-15 rounded-2xl bg-gradient-to-b from-[#2A2D36] to-[#121418] hover:from-[#323640] hover:to-[#181A20] text-white shadow-[0_10px_28px_rgba(0,0,0,0.45)] border border-white/15 flex flex-col items-center justify-center gap-1 transition transform active:scale-95 cursor-pointer`}
+            aria-label="Open Menu Categories"
+          >
+            <span className="text-[9px] font-black tracking-[0.18em] uppercase text-white/90 leading-none">
+              MENU
+            </span>
+            <span className="w-7 h-7 rounded-full bg-white/15 border border-white/20 flex items-center justify-center">
+              <Utensils className="w-3.5 h-3.5 text-white" />
+            </span>
+          </button>
+        </>
+      )}
+
+      {/* Sticky Floating Cart Indicator (positioned cleanly above MobileBottomNav) */}
       {totalItems > 0 && (
-        <div className="fixed bottom-6 inset-x-4 max-w-md mx-auto z-40">
+        <div className="fixed bottom-20 md:bottom-6 inset-x-4 max-w-md mx-auto z-40">
           <button
             onClick={() => setIsCartOpen(true)}
-            className={`w-full py-4 px-6 rounded-2xl shadow-2xl flex items-center justify-between border-2 border-white transform active:scale-98 transition cursor-pointer ${
+            className={`w-full py-3.5 px-5 rounded-2xl shadow-2xl flex items-center justify-between border border-white/20 transform active:scale-98 transition cursor-pointer ${
               shop.isQrActive !== false && shop.isOrderingEnabled !== false
-                ? 'bg-red-700 hover:bg-red-800 text-white shadow-red-900/40'
+                ? 'bg-emerald-600 hover:bg-emerald-700 text-white shadow-emerald-900/30'
                 : 'bg-stone-800 text-stone-200 shadow-stone-900/40'
             }`}
           >
             <div className="flex items-center space-x-3">
-              <div className="w-8 h-8 rounded-xl bg-white/20 flex items-center justify-center font-bold text-xs font-display">
-                {totalItems}
-              </div>
               <div className="text-left">
-                <p className="text-xs uppercase font-black tracking-wider text-red-100">Your Tray</p>
-                <p className="text-sm font-black font-display leading-tight">₹{subtotal.toFixed(2)}</p>
+                <p className="text-[11px] uppercase font-extrabold tracking-wider text-emerald-100">
+                  {totalItems} {totalItems === 1 ? 'Item' : 'Items'} Added
+                </p>
+                <p className="text-base font-black font-display leading-tight">₹{subtotal.toFixed(0)}</p>
               </div>
             </div>
 
-            <div className="flex items-center space-x-2 text-xs font-black uppercase tracking-wider">
-              <span>{shop.isQrActive !== false && shop.isOrderingEnabled !== false ? 'View Cart & Checkout' : 'View Tray (Ordering Paused)'}</span>
+            <div className="flex items-center space-x-2 text-xs font-black uppercase tracking-wider bg-white/15 px-3.5 py-2 rounded-xl">
+              <span>{shop.isQrActive !== false && shop.isOrderingEnabled !== false ? 'View Cart' : 'Paused'}</span>
               <ArrowRight className="w-4 h-4" />
             </div>
           </button>
+        </div>
+      )}
+
+      {/* In-Store / Direct Entry Dine-In vs Takeaway Choice Modal */}
+      {showModeChoiceModal && shop && (
+        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4">
+          <div className="bg-white w-full sm:max-w-md rounded-t-3xl sm:rounded-3xl p-6 shadow-2xl">
+            <div className="flex items-start justify-between gap-3 mb-4">
+              <div>
+                <span className="text-[10px] font-black uppercase tracking-wider text-emerald-700">
+                  Welcome to {shop.name}
+                </span>
+                <h3 className="text-xl font-black text-stone-900 font-display mt-0.5">
+                  How would you like to order?
+                </h3>
+                <p className="text-xs text-stone-500 mt-0.5">
+                  Est. prep time: ~{shop.defaultPrepMinutes || 15} mins
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowModeChoiceModal(false)}
+                className="p-2 rounded-full bg-stone-100 text-stone-500 hover:bg-stone-200 cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="space-y-3">
+              {pickingTableInModal && (shop.tableCount || 0) > 0 ? (
+                <div className="space-y-3">
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-extrabold text-stone-800">
+                      Select Your Table Number
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setPickingTableInModal(false)}
+                      className="text-xs font-bold text-stone-500 hover:text-stone-800 cursor-pointer"
+                    >
+                      ← Back
+                    </button>
+                  </div>
+                  <div className="grid grid-cols-4 gap-2 max-h-48 overflow-y-auto py-1">
+                    {Array.from({ length: shop.tableCount || 0 }, (_, idx) => String(idx + 1)).map(
+                      (tNum) => (
+                        <button
+                          key={tNum}
+                          type="button"
+                          onClick={() => {
+                            setTableNumber(tNum);
+                            setOrderType('DINE_IN');
+                            setPickingTableInModal(false);
+                            setShowModeChoiceModal(false);
+                          }}
+                          className={`py-2.5 rounded-xl text-xs font-black border transition cursor-pointer ${
+                            tableNumber === tNum
+                              ? 'bg-emerald-700 text-white border-emerald-700'
+                              : 'bg-stone-50 hover:bg-emerald-50 text-stone-800 border-stone-200'
+                          }`}
+                        >
+                          T#{tNum}
+                        </button>
+                      )
+                    )}
+                  </div>
+                </div>
+              ) : (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setOrderType('DINE_IN');
+                      if ((shop.tableCount || 0) > 0 && !tableNumber) {
+                        setPickingTableInModal(true);
+                      } else {
+                        setShowModeChoiceModal(false);
+                      }
+                    }}
+                    className="w-full p-4 rounded-2xl border-2 border-emerald-200 bg-emerald-50/70 hover:bg-emerald-50 text-left flex items-center justify-between transition cursor-pointer"
+                  >
+                    <div className="flex items-center gap-3.5">
+                      <div className="w-11 h-11 rounded-2xl bg-emerald-600 text-white flex items-center justify-center shrink-0">
+                        <Utensils className="w-5 h-5" />
+                      </div>
+                      <div>
+                        <div className="font-extrabold text-stone-900 text-sm">Dine-In at Table</div>
+                        <div className="text-xs text-stone-600">
+                          Order from your table &amp; pay after you finish
+                        </div>
+                      </div>
+                    </div>
+                    <ChevronRight className="w-5 h-5 text-emerald-700" />
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setOrderType('TAKEAWAY');
+                      setShowModeChoiceModal(false);
+                    }}
+                    className="w-full p-4 rounded-2xl border-2 border-stone-200 bg-stone-50 hover:bg-stone-100 text-left flex items-center justify-between transition cursor-pointer"
+                  >
+                    <div className="flex items-center gap-3.5">
+                      <div className="w-11 h-11 rounded-2xl bg-stone-900 text-white flex items-center justify-center shrink-0">
+                        <ShoppingBag className="w-5 h-5" />
+                      </div>
+                      <div>
+                        <div className="font-extrabold text-stone-900 text-sm">Takeaway / Pickup</div>
+                        <div className="text-xs text-stone-600">
+                          Pay online or in hand &amp; collect when ready
+                        </div>
+                      </div>
+                    </div>
+                    <ChevronRight className="w-5 h-5 text-stone-700" />
+                  </button>
+
+                  {(shop.tableCount || 0) > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setShowModeChoiceModal(false);
+                        setShowTableBookingModal(true);
+                      }}
+                      className="w-full py-2.5 text-center text-xs font-extrabold text-stone-600 hover:text-stone-900 cursor-pointer"
+                    >
+                      Coming later? Book a table in advance →
+                    </button>
+                  )}
+                </>
+              )}
+            </div>
+          </div>
         </div>
       )}
 
@@ -746,6 +874,47 @@ export default function ShopMenuPage() {
             setOrderType('DINE_IN');
           }}
         />
+      )}
+
+      {/* Photos & Story Modal (keeps menu clean on load) */}
+      {isAmbienceOpen && (
+        <div
+          className="fixed inset-0 z-50 bg-black/70 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4"
+          onClick={() => setIsAmbienceOpen(false)}
+        >
+          <div
+            className="bg-white w-full sm:max-w-lg rounded-t-3xl sm:rounded-3xl p-6 max-h-[85vh] overflow-y-auto space-y-4"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between">
+              <h3 className="text-lg font-black text-stone-900 font-display">{shop.name}</h3>
+              <button
+                type="button"
+                onClick={() => setIsAmbienceOpen(false)}
+                className="p-2 rounded-full bg-stone-100 text-stone-600 hover:bg-stone-200 cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            {shop.description && (
+              <p className="text-xs sm:text-sm text-stone-600 leading-relaxed">{shop.description}</p>
+            )}
+            {ambienceList.length > 0 && (
+              <div className="grid grid-cols-2 gap-3">
+                {ambienceList.map((imgUrl, i) => (
+                  <button
+                    key={i}
+                    type="button"
+                    onClick={() => setLightboxImage(imgUrl)}
+                    className="rounded-2xl overflow-hidden aspect-4/3 border border-stone-200 cursor-pointer"
+                  >
+                    <img src={imgUrl} alt={`Photo ${i + 1}`} className="w-full h-full object-cover" />
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+        </div>
       )}
 
       {/* Ambience Full-screen Lightbox Modal */}
