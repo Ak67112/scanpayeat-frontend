@@ -12,6 +12,8 @@ import {
   Receipt,
   UtensilsCrossed,
   Camera,
+  ShoppingBag,
+  Utensils,
 } from 'lucide-react';
 import { Order, FoodStoryData } from '../../types';
 import { publicApi } from '../../lib/api';
@@ -147,34 +149,49 @@ export default function OrderSuccessModal({
               ? 'bg-amber-50 text-amber-800 border-amber-200'
               : 'bg-emerald-50 text-emerald-800 border-emerald-200'
           }`}>
-            <Sparkles className={`w-3.5 h-3.5 ${isCounterPay ? 'text-amber-600' : 'text-emerald-600'}`} />
+            <Sparkles className="w-3.5 h-3.5 text-emerald-600" />
             {isCounterPay ? 'Instant Token Issued • Pay at Counter' : 'Payment Verified & Sent to Kitchen'}
           </span>
           <h2 className="text-2xl sm:text-3xl font-black text-slate-900 mt-2">
             Order Placed!
           </h2>
-          <p className="text-xs text-slate-500 mt-1">
-            {isTakeaway
-              ? '🛍️ Takeaway Order — Freshly packed for counter pickup.'
-              : order.tableNumber
-              ? `🍽️ Dine-In Order — Serving at Table #${order.tableNumber}.`
-              : 'Your food is now being freshly prepped by the chefs.'}
+          <p className="text-xs text-slate-500 mt-1 flex items-center justify-center gap-1.5">
+            {isTakeaway ? (
+              <>
+                <ShoppingBag className="w-3.5 h-3.5 text-emerald-700" />
+                <span>Takeaway Order — Freshly packed for counter pickup.</span>
+              </>
+            ) : order.tableNumber ? (
+              <>
+                <Utensils className="w-3.5 h-3.5 text-emerald-700" />
+                <span>Dine-In Order — Serving at Table #{order.tableNumber}.</span>
+              </>
+            ) : (
+              <span>Your food is now being freshly prepped by the chefs.</span>
+            )}
           </p>
         </div>
 
-        {/* Hero Token Card Reveal */}
-        <div className="bg-gradient-to-tr from-amber-500 via-amber-600 to-orange-600 rounded-2xl p-5 text-white shadow-xl shadow-amber-900/20 relative overflow-hidden">
+        {/* Hero Token Card Reveal (Minimal HotelKada Emerald Theme) */}
+        <div className="bg-gradient-to-br from-emerald-800 via-emerald-700 to-emerald-900 rounded-2xl p-5 text-white shadow-xl shadow-emerald-900/20 relative overflow-hidden">
           <div className="absolute -right-4 -bottom-4 opacity-10">
             <UtensilsCrossed className="w-32 h-32" />
           </div>
 
           <div className="relative z-10">
             <div className="flex items-center justify-center gap-2 flex-wrap">
-              <span className="text-[10px] font-extrabold uppercase tracking-widest text-amber-100 bg-white/20 px-2.5 py-0.5 rounded-full backdrop-blur-xs">
-                {isTakeaway ? '🛍️ TAKEAWAY TOKEN' : 'YOUR COUNTER TOKEN'}
+              <span className="text-[10px] font-extrabold uppercase tracking-widest text-emerald-100 bg-white/15 px-2.5 py-0.5 rounded-full backdrop-blur-xs inline-flex items-center gap-1">
+                {isTakeaway ? (
+                  <>
+                    <ShoppingBag className="w-3 h-3" />
+                    <span>TAKEAWAY TOKEN</span>
+                  </>
+                ) : (
+                  <span>YOUR COUNTER TOKEN</span>
+                )}
               </span>
               {!isTakeaway && order.tableNumber && (
-                <span className="text-[10px] font-extrabold uppercase tracking-widest text-white bg-emerald-600/90 px-2.5 py-0.5 rounded-full">
+                <span className="text-[10px] font-extrabold uppercase tracking-widest text-white bg-white/20 px-2.5 py-0.5 rounded-full">
                   Table #{order.tableNumber}
                 </span>
               )}
@@ -184,7 +201,7 @@ export default function OrderSuccessModal({
               {token}
             </div>
 
-            <p className="text-[11px] text-amber-100 font-medium">
+            <p className="text-[11px] text-emerald-100 font-medium">
               {isCounterPay
                 ? 'Please pay at the counter when collecting or at your table'
                 : 'Show this token at the counter for pickup'}
@@ -196,13 +213,13 @@ export default function OrderSuccessModal({
         <div className="bg-slate-50 rounded-2xl p-4 border border-slate-100 text-left text-xs space-y-2">
           <div className="flex items-center justify-between text-slate-500">
             <span className="flex items-center gap-1.5 font-medium">
-              <Store className="w-3.5 h-3.5 text-amber-600" />
+              <Store className="w-3.5 h-3.5 text-emerald-700" />
               {order.shop?.name || 'Restaurant Outlet'}
             </span>
             <span className="font-mono text-slate-400">Order #{order.id}</span>
           </div>
 
-          {order.discountAmount && Number(order.discountAmount) > 0 ? (
+          {Number(order.discountAmount || 0) > 0 ? (
             <div className="space-y-1 border-t border-slate-200/70 pt-2">
               <div className="flex items-center justify-between text-slate-500">
                 <span>Subtotal</span>
@@ -212,13 +229,13 @@ export default function OrderSuccessModal({
                 <span>Discount ({order.discountReason || order.couponCode || 'Offer'})</span>
                 <span>-₹{Number(order.discountAmount)}</span>
               </div>
-              {order.cgstAmount && Number(order.cgstAmount) > 0 && (
+              {Number(order.cgstAmount || 0) > 0 && (
                 <div className="flex items-center justify-between text-slate-500">
                   <span>CGST ({Number(order.cgstRate || 2.5)}%)</span>
                   <span>+₹{Number(order.cgstAmount).toFixed(2)}</span>
                 </div>
               )}
-              {order.sgstAmount && Number(order.sgstAmount) > 0 && (
+              {Number(order.sgstAmount || 0) > 0 && (
                 <div className="flex items-center justify-between text-slate-500">
                   <span>SGST ({Number(order.sgstRate || 2.5)}%)</span>
                   <span>+₹{Number(order.sgstAmount).toFixed(2)}</span>
@@ -226,18 +243,18 @@ export default function OrderSuccessModal({
               )}
               <div className="flex items-center justify-between pt-1 font-bold text-slate-900 border-t border-slate-200/50">
                 <span>Total Paid</span>
-                <span className="text-base text-red-700 font-black">₹{totalAmount.toFixed(2)}</span>
+                <span className="text-base text-emerald-700 font-black">₹{totalAmount.toFixed(2)}</span>
               </div>
             </div>
           ) : (
             <div className="space-y-1 border-t border-slate-200/70 pt-2">
-              {order.cgstAmount && Number(order.cgstAmount) > 0 && (
+              {Number(order.cgstAmount || 0) > 0 && (
                 <div className="flex items-center justify-between text-slate-500">
                   <span>CGST ({Number(order.cgstRate || 2.5)}%)</span>
                   <span>+₹{Number(order.cgstAmount).toFixed(2)}</span>
                 </div>
               )}
-              {order.sgstAmount && Number(order.sgstAmount) > 0 && (
+              {Number(order.sgstAmount || 0) > 0 && (
                 <div className="flex items-center justify-between text-slate-500">
                   <span>SGST ({Number(order.sgstRate || 2.5)}%)</span>
                   <span>+₹{Number(order.sgstAmount).toFixed(2)}</span>
@@ -245,34 +262,33 @@ export default function OrderSuccessModal({
               )}
               <div className="flex items-center justify-between pt-1 font-bold text-slate-900 border-t border-slate-200/50">
                 <span>Total Paid</span>
-                <span className="text-base text-red-700 font-black">₹{totalAmount.toFixed(2)}</span>
+                <span className="text-base text-emerald-700 font-black">₹{totalAmount.toFixed(2)}</span>
               </div>
             </div>
           )}
 
           <div className="flex items-center gap-1.5 text-[11px] text-slate-500 pt-1">
             <Clock className="w-3 h-3 text-slate-400" />
-            <span>Estimated Kitchen Prep Time: 10 - 15 mins</span>
+            <span>Estimated Prep Time: ~{order.estimatedPrepMinutes || 15} mins</span>
           </div>
         </div>
 
         {/* Action Buttons */}
         <div className="space-y-2 pt-1">
-          {/* Create Food Story Button */}
-          <button
-            onClick={handleOpenStory}
-            className="w-full py-3 bg-gradient-to-r from-purple-600 via-pink-600 to-orange-500 hover:from-purple-700 hover:via-pink-700 hover:to-orange-600 text-white font-black text-xs rounded-xl shadow-lg shadow-pink-500/25 transition flex items-center justify-center gap-2 cursor-pointer transform hover:scale-[1.01]"
-          >
-            <Camera className="w-4 h-4" />
-            <span>Create My Food Story 📸✨</span>
-          </button>
-
           <button
             onClick={handleTrackLive}
-            className="w-full py-3 bg-gradient-to-r from-amber-500 to-orange-600 hover:from-amber-600 hover:to-orange-700 text-white font-extrabold text-xs rounded-xl shadow-lg shadow-orange-500/25 transition flex items-center justify-center gap-2 cursor-pointer"
+            className="w-full py-3 bg-emerald-700 hover:bg-emerald-800 text-white font-extrabold text-xs rounded-xl shadow-md shadow-emerald-900/15 transition flex items-center justify-center gap-2 cursor-pointer"
           >
             <span>Track Order Status Live</span>
             <ArrowRight className="w-4 h-4" />
+          </button>
+
+          <button
+            onClick={handleOpenStory}
+            className="w-full py-2.5 bg-stone-900 hover:bg-stone-800 text-white font-bold text-xs rounded-xl transition flex items-center justify-center gap-2 cursor-pointer"
+          >
+            <Camera className="w-4 h-4" />
+            <span>Create My Food Story</span>
           </button>
 
           <button

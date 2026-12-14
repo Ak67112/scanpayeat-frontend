@@ -3,7 +3,7 @@
 import React, { useState, useEffect } from 'react';
 import { useParams, useSearchParams } from 'next/navigation';
 import { publicApi } from '../../../lib/api';
-import { Shop, Category, Product } from '../../../types';
+import { Shop, Category, Product, Coupon } from '../../../types';
 import ProductCard from '../../../components/shop/ProductCard';
 import CartDrawer from '../../../components/shop/CartDrawer';
 import TableBookingModal from '../../../components/shop/TableBookingModal';
@@ -35,6 +35,9 @@ import {
   Plus,
   Minus,
   Info,
+  Tag,
+  Copy,
+  Check,
 } from 'lucide-react';
 
 export default function ShopMenuPage() {
@@ -80,6 +83,8 @@ export default function ShopMenuPage() {
   const [shop, setShop] = useState<Shop | null>(null);
   const [categories, setCategories] = useState<Category[]>([]);
   const [products, setProducts] = useState<Product[]>([]);
+  const [coupons, setCoupons] = useState<Coupon[]>([]);
+  const [copiedCouponCode, setCopiedCouponCode] = useState<string | null>(null);
   const [selectedCategoryId, setSelectedCategoryId] = useState<number | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
   const [isLoading, setIsLoading] = useState(true);
@@ -244,6 +249,13 @@ export default function ShopMenuPage() {
     if (!hasCached) {
       setIsLoading(true);
     }
+
+    publicApi
+      .getShopCoupons(effectiveSlug)
+      .then((res) => {
+        setCoupons(res?.coupons || []);
+      })
+      .catch(() => setCoupons([]));
 
     publicApi
       .getShopMenu(effectiveSlug)
@@ -425,7 +437,7 @@ export default function ShopMenuPage() {
             <span>
               {orderType === 'TAKEAWAY'
                 ? `Pickup Mode • Counter collection (Scanned at Table #${verifiedTable})`
-                : `✓ Verified Table #${verifiedTable} • Order & pay after your meal`}
+                : `Verified Table #${verifiedTable} • Order & pay after your meal`}
             </span>
           </div>
         )}
@@ -515,78 +527,136 @@ export default function ShopMenuPage() {
             </div>
           </div>
 
-          {/* Borderless 3-Column Visual Quick Picks */}
-          <div>
-            <div className="flex items-center justify-between mb-3">
-              <h2 className="text-base sm:text-lg font-black text-stone-900 font-display flex items-center gap-1.5">
-                <Flame className="w-4 h-4 text-emerald-700" />
-                <span>Quick Picks</span>
-              </h2>
-              <span className="text-xs font-bold text-emerald-700">Tap + to add</span>
-            </div>
+          {/* Offers & Deals (if merchant has active coupons) — otherwise Quick Picks */}
+          {coupons.length > 0 ? (
+            <div>
+              <div className="flex items-center justify-between mb-3">
+                <h2 className="text-base sm:text-lg font-black text-stone-900 font-display flex items-center gap-1.5">
+                  <Tag className="w-4 h-4 text-emerald-700" />
+                  <span>Offers for You</span>
+                </h2>
+                <span className="text-xs font-bold text-emerald-700">Tap to copy</span>
+              </div>
 
-            <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-6 gap-x-3 gap-y-5">
-              {products.slice(0, 6).map((prod) => {
-                const qty = getItemQuantity(prod.id);
-                const canOrder = shop.isQrActive !== false && shop.isOrderingEnabled !== false && prod.isAvailable;
-                return (
-                  <div key={prod.id} className="flex flex-col">
-                    <div className="relative aspect-square w-full rounded-2xl overflow-hidden bg-white shadow-sm ring-1 ring-black/5">
-                      <img
-                        src={
-                          prod.imageUrl ||
-                          'https://images.unsplash.com/photo-1546069901-ba9599a7e63c?w=300'
-                        }
-                        alt={prod.name}
-                        loading="lazy"
-                        className="w-full h-full object-cover"
-                      />
-                      {canOrder && (
-                        <div className="absolute bottom-1.5 right-1.5">
-                          {qty > 0 ? (
-                            <div className="flex items-center bg-emerald-700 text-white rounded-full px-2 py-0.5 shadow-md text-[11px] font-black gap-1.5 border border-white/40">
-                              <button
-                                type="button"
-                                onClick={() => updateQuantity(prod.id, qty - 1)}
-                                className="cursor-pointer"
-                              >
-                                <Minus className="w-3 h-3" />
-                              </button>
-                              <span>{qty}</span>
-                              <button
-                                type="button"
-                                onClick={() => updateQuantity(prod.id, qty + 1)}
-                                className="cursor-pointer"
-                              >
-                                <Plus className="w-3 h-3" />
-                              </button>
-                            </div>
+              <div className="flex items-stretch gap-3 overflow-x-auto py-1 -mx-4 px-4 sm:mx-0 sm:px-0 scrollbar-none">
+                {coupons.map((coupon) => {
+                  const isPercent = coupon.discountType === 'PERCENT';
+                  const discountLabel = isPercent
+                    ? `${Number(coupon.discountValue)}% OFF`
+                    : `₹${Number(coupon.discountValue)} OFF`;
+                  const isCopied = copiedCouponCode === coupon.code;
+
+                  return (
+                    <button
+                      key={coupon.id}
+                      type="button"
+                      onClick={() => {
+                        navigator.clipboard?.writeText(coupon.code).catch(() => {});
+                        setCopiedCouponCode(coupon.code);
+                        setTimeout(() => setCopiedCouponCode(null), 2000);
+                      }}
+                      className="shrink-0 w-60 sm:w-64 bg-white rounded-2xl border border-[#E8DFC8] p-3.5 text-left shadow-2xs hover:border-emerald-500 transition flex items-center justify-between gap-3 cursor-pointer"
+                    >
+                      <div className="min-w-0">
+                        <div className="text-sm font-black text-emerald-700 font-display">
+                          {discountLabel}
+                        </div>
+                        <div className="text-[11px] font-semibold text-stone-500 truncate mt-0.5">
+                          {Number(coupon.minOrderAmount || 0) > 0
+                            ? `Min order ₹${Number(coupon.minOrderAmount)}`
+                            : 'No minimum order'}
+                          {coupon.maxDiscount ? ` • Up to ₹${Number(coupon.maxDiscount)}` : ''}
+                        </div>
+                        <div className="mt-2 inline-flex items-center gap-1.5 bg-emerald-50 text-emerald-900 border border-emerald-200 px-2.5 py-0.5 rounded-lg text-[11px] font-black tracking-wider">
+                          <span>{coupon.code}</span>
+                          {isCopied ? (
+                            <Check className="w-3 h-3 text-emerald-700" />
                           ) : (
-                            <button
-                              type="button"
-                              onClick={() => addToCart(prod, shop.id, shop.slug)}
-                              className="w-8 h-8 rounded-full bg-white text-emerald-700 border border-emerald-600/40 shadow-md flex items-center justify-center hover:bg-emerald-50 cursor-pointer active:scale-95 transition"
-                              aria-label={`Add ${prod.name}`}
-                            >
-                              <Plus className="w-4 h-4 stroke-[2.5]" />
-                            </button>
+                            <Copy className="w-3 h-3 text-emerald-700" />
                           )}
                         </div>
-                      )}
-                    </div>
-                    <div className="mt-2 px-0.5">
-                      <div className="text-xs font-black text-stone-900 leading-none">
-                        ₹{Number(prod.price).toFixed(0)}
                       </div>
-                      <p className="text-[11px] font-semibold text-stone-700 line-clamp-2 mt-1 leading-snug">
-                        {prod.name}
-                      </p>
-                    </div>
-                  </div>
-                );
-              })}
+                      <div className="w-10 h-10 rounded-xl bg-emerald-50 text-emerald-700 flex items-center justify-center shrink-0">
+                        <Tag className="w-5 h-5" />
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
             </div>
-          </div>
+          ) : (
+            <div>
+              <div className="flex items-center justify-between mb-3">
+                <h2 className="text-base sm:text-lg font-black text-stone-900 font-display flex items-center gap-1.5">
+                  <Flame className="w-4 h-4 text-emerald-700" />
+                  <span>Quick Picks</span>
+                </h2>
+                <span className="text-xs font-bold text-emerald-700">Tap + to add</span>
+              </div>
+
+              <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-6 gap-x-3 gap-y-5">
+                {products.slice(0, 6).map((prod) => {
+                  const qty = getItemQuantity(prod.id);
+                  const canOrder = shop.isQrActive !== false && shop.isOrderingEnabled !== false && prod.isAvailable;
+                  return (
+                    <div key={prod.id} className="flex flex-col">
+                      <div className="relative aspect-square w-full rounded-2xl overflow-hidden bg-white shadow-sm ring-1 ring-black/5">
+                        <img
+                          src={
+                            prod.imageUrl ||
+                            'https://images.unsplash.com/photo-1546069901-ba9599a7e63c?w=300'
+                          }
+                          alt={prod.name}
+                          loading="lazy"
+                          className="w-full h-full object-cover"
+                        />
+                        {canOrder && (
+                          <div className="absolute bottom-1.5 right-1.5">
+                            {qty > 0 ? (
+                              <div className="flex items-center bg-emerald-700 text-white rounded-full px-2 py-0.5 shadow-md text-[11px] font-black gap-1.5 border border-white/40">
+                                <button
+                                  type="button"
+                                  onClick={() => updateQuantity(prod.id, qty - 1)}
+                                  className="cursor-pointer"
+                                >
+                                  <Minus className="w-3 h-3" />
+                                </button>
+                                <span>{qty}</span>
+                                <button
+                                  type="button"
+                                  onClick={() => updateQuantity(prod.id, qty + 1)}
+                                  className="cursor-pointer"
+                                >
+                                  <Plus className="w-3 h-3" />
+                                </button>
+                              </div>
+                            ) : (
+                              <button
+                                type="button"
+                                onClick={() => addToCart(prod, shop.id, shop.slug)}
+                                className="w-8 h-8 rounded-full bg-white text-emerald-700 border border-emerald-600/40 shadow-md flex items-center justify-center hover:bg-emerald-50 cursor-pointer active:scale-95 transition"
+                                aria-label={`Add ${prod.name}`}
+                              >
+                                <Plus className="w-4 h-4 stroke-[2.5]" />
+                              </button>
+                            )}
+                          </div>
+                        )}
+                      </div>
+                      <div className="mt-2 px-0.5">
+                        <div className="text-xs font-black text-stone-900 leading-none">
+                          ₹{Number(prod.price).toFixed(0)}
+                        </div>
+                        <p className="text-[11px] font-semibold text-stone-700 line-clamp-2 mt-1 leading-snug">
+                          {prod.name}
+                        </p>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
         </div>
       )}
 

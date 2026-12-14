@@ -132,17 +132,16 @@ const STORY_COLORS: StoryColor[] = [
 type TextMode = 'SHADOW' | 'PILL' | 'HIGHLIGHT' | 'GLOW';
 
 const STICKER_OPTIONS = [
-  '🤤', '🔥', '✨', '🍔', '🍕', '😋',
-  '🧡', '🌮', '🍟', '🥤', '💯', '🎉',
+  'CRAVING', 'FIRE', 'FRESH', 'YUM', 'BEST', '100%',
 ];
 
 const HEADLINE_PRESETS = [
-  "Today's Craving 🤤",
-  'Eat eat 💪',
-  'Cheat Meal Mode 🔥',
-  'Pure Food Bliss ✨',
-  'Midnight Craving 🍕',
-  'Best In Town 😋',
+  "Today's Craving",
+  'Eat Well',
+  'Cheat Meal Mode',
+  'Pure Food Bliss',
+  'Midnight Craving',
+  'Best In Town',
 ];
 
 const InstagramIcon = ({ className = 'w-4 h-4' }: { className?: string }) => (
@@ -185,7 +184,7 @@ export default function FoodStoryModal({
   const [template, setTemplate] = useState<StoryTemplateType>('CRAVING');
 
   // Editable headline
-  const [headline, setHeadline] = useState("Today's Craving 🤤");
+  const [headline, setHeadline] = useState("Today's Craving");
 
   // Font typography & styling states
   const [selectedFont, setSelectedFont] = useState<StoryFont>(STORY_FONTS[0]);
@@ -193,7 +192,7 @@ export default function FoodStoryModal({
   const [textMode, setTextMode] = useState<TextMode>('PILL');
 
   // Emojis & item selection
-  const [selectedStickers, setSelectedStickers] = useState<string[]>(['🔥', '✨']);
+  const [selectedStickers, setSelectedStickers] = useState<string[]>(['FRESH', 'BEST']);
   const [selectedItemIndex, setSelectedItemIndex] = useState(0);
   const [imageError, setImageError] = useState(false);
   const [currentTimeStr, setCurrentTimeStr] = useState('2:30 PM');
@@ -207,7 +206,7 @@ export default function FoodStoryModal({
       setShareSuccessMessage(null);
       setIsExporting(false);
       setImageError(false);
-      setHeadline("Today's Craving 🤤");
+      setHeadline("Today's Craving");
       try {
         const time = new Date().toLocaleTimeString([], {
           hour: '2-digit',
@@ -305,7 +304,7 @@ export default function FoodStoryModal({
       const blob = dataUrlToBlob(dataUrl);
       const file = new File([blob], filename, { type: 'image/png' });
       const shareTitle = `${headline} - ${activeItem.name}`;
-      const shareText = `${headline} at ${restaurantName}! 🍔✨`;
+      const shareText = `${headline} at ${restaurantName}!`;
 
       // 1. Mobile Native Web Share API (Directly opens OS share sheet with WhatsApp Status, Instagram Stories, Snapchat)
       if (
@@ -703,7 +702,7 @@ export default function FoodStoryModal({
                       : 'text-slate-400 hover:text-white bg-transparent'
                   }`}
                 >
-                  <span>🤤</span>
+                  <Sparkles className="w-3.5 h-3.5" />
                   <span>Today&apos;s Craving</span>
                 </button>
               </div>
@@ -850,7 +849,7 @@ export default function FoodStoryModal({
                     }`}
                     title="Neon Glow"
                   >
-                    ✨
+                    <Sparkles className="w-3.5 h-3.5 mx-auto" />
                   </button>
                 </div>
               </div>

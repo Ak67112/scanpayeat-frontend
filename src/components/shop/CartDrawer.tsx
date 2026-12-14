@@ -21,6 +21,7 @@ import {
   Tag,
   Gift,
   Sparkles,
+  Utensils,
 } from 'lucide-react';
 
 interface CartDrawerProps {
@@ -156,7 +157,7 @@ export default function CartDrawer({ shop }: CartDrawerProps = {}) {
 
       if (res.milestone?.isEligible) {
         setMilestoneNotice(
-          `🎉 Today's #${res.milestone.todayCustomerNumber} Customer Celebration! ₹${res.milestone.discountAmount} Special Milestone Reward applied!`
+          `Today's #${res.milestone.todayCustomerNumber} Customer Celebration! ₹${res.milestone.discountAmount} Special Milestone Reward applied!`
         );
       } else {
         setMilestoneNotice(null);
@@ -569,13 +570,15 @@ export default function CartDrawer({ shop }: CartDrawerProps = {}) {
                     Order Mode
                   </span>
                   {effectiveOrderType === 'DINE_IN' && tableNumber && (
-                    <span className="text-[10px] font-black bg-amber-100 text-amber-900 px-2 py-0.5 rounded-full border border-amber-300">
-                      🍽️ Table #{tableNumber}
+                    <span className="text-[10px] font-black bg-emerald-100 text-emerald-900 px-2 py-0.5 rounded-full border border-emerald-300 inline-flex items-center gap-1">
+                      <Utensils className="w-3 h-3" />
+                      <span>Table #{tableNumber}</span>
                     </span>
                   )}
                   {effectiveOrderType === 'TAKEAWAY' && (
-                    <span className="text-[10px] font-black bg-emerald-100 text-emerald-900 px-2 py-0.5 rounded-full border border-emerald-300">
-                      🛍️ Takeaway Pickup
+                    <span className="text-[10px] font-black bg-emerald-100 text-emerald-900 px-2 py-0.5 rounded-full border border-emerald-300 inline-flex items-center gap-1">
+                      <ShoppingBag className="w-3 h-3" />
+                      <span>Takeaway Pickup</span>
                     </span>
                   )}
                 </div>
@@ -588,10 +591,11 @@ export default function CartDrawer({ shop }: CartDrawerProps = {}) {
                       className={`py-2 px-3 rounded-xl text-xs font-black border transition cursor-pointer flex items-center justify-center gap-1.5 ${
                         effectiveOrderType === 'DINE_IN'
                           ? 'bg-emerald-700 text-white border-emerald-700 shadow-xs'
-                          : 'bg-stone-50 text-stone-700 border-[#E8DFC8] hover:border-red-300'
+                          : 'bg-stone-50 text-stone-700 border-[#E8DFC8] hover:border-emerald-300'
                       }`}
                     >
-                      <span>🍽️ Dine-In</span>
+                      <Utensils className="w-3.5 h-3.5" />
+                      <span>Dine-In</span>
                     </button>
                   )}
                   {activeShop?.hasTakeaway !== false && (
@@ -604,7 +608,8 @@ export default function CartDrawer({ shop }: CartDrawerProps = {}) {
                           : 'bg-stone-50 text-stone-700 border-[#E8DFC8] hover:border-emerald-300'
                       } ${!activeShop?.hasDining ? 'col-span-2' : ''}`}
                     >
-                      <span>🛍️ Food Takeaway</span>
+                      <ShoppingBag className="w-3.5 h-3.5" />
+                      <span>Food Takeaway</span>
                     </button>
                   )}
                 </div>

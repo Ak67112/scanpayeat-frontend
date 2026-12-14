@@ -19,7 +19,7 @@ export default function Footer() {
       {/* Upper culinary ticker banner */}
       <div className="bg-emerald-700 text-white text-[11px] font-black uppercase tracking-widest py-2.5 overflow-hidden">
         <div className="animate-marquee whitespace-nowrap flex items-center gap-8">
-          <span>⚡ INSTANT CONTACTLESS QR DINING</span>
+          <span>INSTANT CONTACTLESS QR DINING</span>
           <span>•</span>
           <span>FAST UPI & RAZORPAY CHECKOUT</span>
           <span>•</span>
@@ -31,7 +31,7 @@ export default function Footer() {
           <span>•</span>
           <span>FRESH MEALS PREPARED TO PERFECTION</span>
           <span>•</span>
-          <span>⚡ INSTANT CONTACTLESS QR DINING</span>
+          <span>INSTANT CONTACTLESS QR DINING</span>
           <span>•</span>
           <span>FAST UPI & RAZORPAY CHECKOUT</span>
           <span>•</span>

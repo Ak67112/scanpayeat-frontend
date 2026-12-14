@@ -180,14 +180,14 @@ export default function ActionFeedbackModal({
             }`}
           >
             {isWallet
-              ? '💰 Wallet Recharge Success'
+              ? 'Wallet Recharge Success'
               : isCreate
-              ? '✨ Created Successfully'
+              ? 'Created Successfully'
               : isUpdate
-              ? '⚡ Updated Successfully'
+              ? 'Updated Successfully'
               : isDelete
-              ? '🗑️ Deleted / Removed'
-              : '⚠️ Action Failed'}
+              ? 'Deleted / Removed'
+              : 'Action Failed'}
           </span>
 
           <h3 className="text-xl font-black text-slate-900 tracking-tight">

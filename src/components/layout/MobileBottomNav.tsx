@@ -13,6 +13,7 @@ export default function MobileBottomNav() {
   const { user } = useAuth();
 
   const isHome = pathname === '/';
+  const isSearch = pathname === '/search';
   const isOrders = pathname?.startsWith('/my-orders') || pathname?.startsWith('/order/');
   const isAuth = pathname?.startsWith('/login') || pathname?.startsWith('/register');
 
@@ -41,11 +42,13 @@ export default function MobileBottomNav() {
         </Link>
 
         <Link
-          href="/#hotels-list"
-          className="flex flex-col items-center justify-center gap-0.5 text-[11px] font-bold text-stone-500 hover:text-stone-800 transition-colors"
+          href="/search"
+          className={`flex flex-col items-center justify-center gap-0.5 text-[11px] font-bold transition-colors ${
+            isSearch ? 'text-emerald-700' : 'text-stone-500 hover:text-stone-800'
+          }`}
         >
-          <Search className="w-5 h-5" />
-          <span>Hotels</span>
+          <Search className={`w-5 h-5 ${isSearch ? 'stroke-[2.5]' : ''}`} />
+          <span>Search</span>
         </Link>
 
         <Link
