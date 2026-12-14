@@ -161,6 +161,30 @@ export const authApi = {
 
 // ================= PUBLIC / CUSTOMER SCAN API =================
 export const publicApi = {
+  async searchCatalog(q: string) {
+    const query = encodeURIComponent(q.trim());
+    return apiFetch<{
+      shops: Shop[];
+      dishes: Array<{
+        id: number;
+        name: string;
+        price: number;
+        imageUrl?: string | null;
+        description?: string | null;
+        shop: {
+          id: number;
+          name: string;
+          slug: string;
+          district?: string | null;
+          defaultPrepMinutes?: number;
+          hasDining?: boolean;
+          tableCount?: number;
+          hasTakeaway?: boolean;
+        };
+      }>;
+    }>(`/api/public/search?q=${query}`);
+  },
+
   async listShops(filters?: { search?: string; district?: string; state?: string; hasDining?: boolean }) {
     const qs = new URLSearchParams();
     if (filters?.search) qs.set('search', filters.search);

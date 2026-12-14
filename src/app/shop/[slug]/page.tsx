@@ -50,6 +50,7 @@ export default function ShopMenuPage() {
     ? searchParams.get('t') || searchParams.get('token') || searchParams.get('table')
     : null;
   const entryMode = searchParams ? searchParams.get('mode') : null;
+  const highlightProductId = searchParams ? Number(searchParams.get('highlight')) || null : null;
 
   // Detect whether the slug param itself is an encrypted token (Stealth / Hide Shop Name mode: /shop/[token])
   const stealthInfo = React.useMemo(() => {
@@ -72,6 +73,7 @@ export default function ShopMenuPage() {
     subtotal,
     setIsCartOpen,
     tableNumber,
+    tableShopSlug,
     setTableNumber,
     orderType,
     setOrderType,
@@ -135,12 +137,12 @@ export default function ShopMenuPage() {
     return () => clearInterval(interval);
   }, [shop?.ambienceImages, currentAmbienceIdx]);
 
-  // Decode & verify table token
+  // Decode & verify table token (and clear stale tableNumber from other shops)
   useEffect(() => {
     if (!effectiveSlug) return;
     if (stealthInfo && stealthInfo.table) {
       setVerifiedTable(stealthInfo.table);
-      setTableNumber(stealthInfo.table);
+      setTableNumber(stealthInfo.table, effectiveSlug);
       setOrderType('DINE_IN');
       setTableVerificationFailed(false);
       return;
@@ -149,14 +151,19 @@ export default function ShopMenuPage() {
       const res = decodeTableToken(effectiveSlug, activeToken);
       if (res.valid && res.table) {
         setVerifiedTable(res.table);
-        setTableNumber(res.table);
+        setTableNumber(res.table, effectiveSlug);
         setOrderType('DINE_IN');
         setTableVerificationFailed(false);
       } else {
         setTableVerificationFailed(true);
       }
+      return;
     }
-  }, [effectiveSlug, activeToken, stealthInfo, setTableNumber]);
+    // No QR token on this visit: clear tableNumber if it belonged to a different shop
+    if (tableNumber && tableShopSlug && tableShopSlug !== effectiveSlug) {
+      setTableNumber(null, null);
+    }
+  }, [effectiveSlug, activeToken, stealthInfo, setTableNumber, tableNumber, tableShopSlug]);
 
   // Record QR scan event for shop & table
   useEffect(() => {
@@ -211,6 +218,15 @@ export default function ShopMenuPage() {
       }
 
       setProducts(prodsList);
+
+      if (highlightProductId) {
+        setTimeout(() => {
+          const el = document.getElementById(`product-card-${highlightProductId}`);
+          if (el) {
+            el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+          }
+        }, 150);
+      }
 
       // Default orderType intelligently based on entryMode, table QR, or shop's enabled services
       if (data.shop) {
@@ -704,13 +720,22 @@ export default function ShopMenuPage() {
                   </div>
                   <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
                     {catProducts.map((product) => (
-                      <ProductCard
+                      <div
                         key={product.id}
-                        product={product}
-                        shopId={shop.id}
-                        shopSlug={shop.slug}
-                        isQrActive={shop.isQrActive !== false && shop.isOrderingEnabled !== false}
-                      />
+                        id={`product-card-${product.id}`}
+                        className={
+                          highlightProductId === product.id
+                            ? 'ring-2 ring-emerald-600 rounded-2xl transition'
+                            : ''
+                        }
+                      >
+                        <ProductCard
+                          product={product}
+                          shopId={shop.id}
+                          shopSlug={shop.slug}
+                          isQrActive={shop.isQrActive !== false && shop.isOrderingEnabled !== false}
+                        />
+                      </div>
                     ))}
                   </div>
                 </section>

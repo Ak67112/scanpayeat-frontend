@@ -22,8 +22,30 @@ export default function SearchPage() {
   const [shops, setShops] = useState<Shop[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState('');
+  const [dishResults, setDishResults] = useState<any[]>([]);
+  const [isSearchingDishes, setIsSearchingDishes] = useState(false);
   const [activeFilter, setActiveFilter] = useState<'ALL' | 'DINING' | 'PICKUP'>('ALL');
   const [selectedShopForIntent, setSelectedShopForIntent] = useState<Shop | null>(null);
+
+  useEffect(() => {
+    const q = searchQuery.trim();
+    if (!q) {
+      setDishResults([]);
+      setIsSearchingDishes(false);
+      return;
+    }
+    setIsSearchingDishes(true);
+    const timer = setTimeout(() => {
+      publicApi
+        .searchCatalog(q)
+        .then((res) => {
+          setDishResults(res?.dishes || []);
+        })
+        .catch(() => setDishResults([]))
+        .finally(() => setIsSearchingDishes(false));
+    }, 250);
+    return () => clearTimeout(timer);
+  }, [searchQuery]);
 
   useEffect(() => {
     publicApi
@@ -123,6 +145,50 @@ export default function SearchPage() {
             </button>
           ))}
         </div>
+
+        {/* Matching Dishes Section when searching */}
+        {searchQuery.trim().length > 0 && (isSearchingDishes || dishResults.length > 0) && (
+          <div className="space-y-3">
+            <h2 className="text-sm font-black uppercase tracking-wider text-stone-700">
+              {isSearchingDishes ? 'Searching Dishes...' : `Matching Dishes (${dishResults.length})`}
+            </h2>
+            {dishResults.length > 0 && (
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+                {dishResults.map((dish) => (
+                  <button
+                    key={dish.id}
+                    type="button"
+                    onClick={() => router.push(`/shop/${dish.shop.slug}?highlight=${dish.id}`)}
+                    className="bg-white rounded-2xl border border-[#E8DFC8] p-3 flex items-center justify-between gap-3 hover:border-emerald-500 transition text-left cursor-pointer shadow-2xs"
+                  >
+                    <div className="flex items-center gap-3 min-w-0">
+                      <img
+                        src={
+                          dish.imageUrl ||
+                          'https://images.unsplash.com/photo-1546069901-ba9599a7e63c?w=200'
+                        }
+                        alt={dish.name}
+                        className="w-12 h-12 rounded-xl object-cover border border-stone-200 shrink-0 bg-white"
+                      />
+                      <div className="min-w-0">
+                        <div className="font-extrabold text-sm text-stone-900 truncate">
+                          {dish.name}
+                        </div>
+                        <div className="text-xs text-stone-500 truncate mt-0.5">
+                          <span className="font-black text-emerald-700">
+                            ₹{Number(dish.price).toFixed(0)}
+                          </span>{' '}
+                          • at {dish.shop.name}
+                        </div>
+                      </div>
+                    </div>
+                    <ChevronRight className="w-4 h-4 text-emerald-700 shrink-0" />
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
 
         {/* Results */}
         {isLoading ? (

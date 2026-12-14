@@ -106,21 +106,35 @@ export default function OrderTrackingPage() {
         description: `Bill Settlement • Order #${order.orderCode || order.id}`,
         order_id: bill.razorpayOrderId,
         handler: async (response: any) => {
-          await publicApi.verifyPayment({
-            orderId: order.id,
-            razorpay_order_id: response.razorpay_order_id,
-            razorpay_payment_id: response.razorpay_payment_id,
-            razorpay_signature: response.razorpay_signature,
-          });
-          const refreshed = await publicApi.getOrder(order.id);
-          setOrder(refreshed.order);
+          try {
+            await publicApi.verifyPayment({
+              orderId: order.id,
+              razorpay_order_id: response.razorpay_order_id,
+              razorpay_payment_id: response.razorpay_payment_id,
+              razorpay_signature: response.razorpay_signature,
+            });
+            const refreshed = await publicApi.getOrder(order.id);
+            setOrder(refreshed.order);
+          } catch (verifyErr: any) {
+            setErrorMessage(verifyErr?.message || 'Payment verification failed. Please contact the counter.');
+          } finally {
+            setIsPayingBill(false);
+          }
+        },
+        modal: {
+          ondismiss: () => {
+            setIsPayingBill(false);
+          },
         },
         theme: { color: '#047857' },
       });
+      rzp.on('payment.failed', (resp: any) => {
+        setIsPayingBill(false);
+        setErrorMessage(resp?.error?.description || 'Payment failed or was declined. Please try again.');
+      });
       rzp.open();
     } catch (err: any) {
-      alert(err.message || 'Could not initialize payment');
-    } finally {
+      setErrorMessage(err.message || 'Could not initialize payment');
       setIsPayingBill(false);
     }
   };

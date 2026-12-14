@@ -149,7 +149,7 @@ export default function OrderSuccessModal({
               ? 'bg-amber-50 text-amber-800 border-amber-200'
               : 'bg-emerald-50 text-emerald-800 border-emerald-200'
           }`}>
-            <Sparkles className="w-3.5 h-3.5 text-emerald-600" />
+            <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
             {isCounterPay ? 'Instant Token Issued • Pay at Counter' : 'Payment Verified & Sent to Kitchen'}
           </span>
           <h2 className="text-2xl sm:text-3xl font-black text-slate-900 mt-2">
@@ -242,7 +242,7 @@ export default function OrderSuccessModal({
                 </div>
               )}
               <div className="flex items-center justify-between pt-1 font-bold text-slate-900 border-t border-slate-200/50">
-                <span>Total Paid</span>
+                <span>{isCounterPay ? 'Total Payable' : 'Total Paid'}</span>
                 <span className="text-base text-emerald-700 font-black">₹{totalAmount.toFixed(2)}</span>
               </div>
             </div>
@@ -261,7 +261,7 @@ export default function OrderSuccessModal({
                 </div>
               )}
               <div className="flex items-center justify-between pt-1 font-bold text-slate-900 border-t border-slate-200/50">
-                <span>Total Paid</span>
+                <span>{isCounterPay ? 'Total Payable' : 'Total Paid'}</span>
                 <span className="text-base text-emerald-700 font-black">₹{totalAmount.toFixed(2)}</span>
               </div>
             </div>

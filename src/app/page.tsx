@@ -12,13 +12,13 @@ import {
   ShoppingBag,
   ArrowRight,
   Calendar,
-  Sparkles,
   QrCode,
   ShieldCheck,
   X,
   Store,
   ChevronRight,
   Flame,
+  UtensilsCrossed,
 } from 'lucide-react';
 import { publicApi } from '../lib/api';
 import { Shop } from '../types';
@@ -30,8 +30,40 @@ export default function HomePage() {
   const [isLoading, setIsLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState('');
   const [isSearchFocused, setIsSearchFocused] = useState(false);
+  const [searchResults, setSearchResults] = useState<{ shops: Shop[]; dishes: any[] } | null>(null);
+  const [isSearchingCatalog, setIsSearchingCatalog] = useState(false);
   const [activeFilter, setActiveFilter] = useState<'ALL' | 'DINING' | 'PICKUP'>('ALL');
   const searchContainerRef = React.useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const q = searchQuery.trim();
+    if (!q) {
+      setSearchResults(null);
+      setIsSearchingCatalog(false);
+      return;
+    }
+    setIsSearchingCatalog(true);
+    const timer = setTimeout(() => {
+      publicApi
+        .searchCatalog(q)
+        .then((res) => {
+          setSearchResults({
+            shops: res?.shops || [],
+            dishes: res?.dishes || [],
+          });
+        })
+        .catch(() => {
+          setSearchResults({
+            shops: filteredShops,
+            dishes: [],
+          });
+        })
+        .finally(() => {
+          setIsSearchingCatalog(false);
+        });
+    }, 250);
+    return () => clearTimeout(timer);
+  }, [searchQuery]);
 
   useEffect(() => {
     const handleClickOutside = (e: MouseEvent) => {
@@ -128,7 +160,7 @@ export default function HomePage() {
         <div className="max-w-6xl mx-auto px-4 sm:px-6 relative z-10">
           <div className="text-center max-w-3xl mx-auto mb-7 sm:mb-9">
             <div className="inline-flex items-center gap-1.5 bg-white/15 backdrop-blur-xs border border-white/25 rounded-full px-3.5 py-1 text-[11px] font-extrabold uppercase tracking-wider mb-3">
-              <Sparkles className="w-3.5 h-3.5 text-amber-200" />
+              <ShieldCheck className="w-3.5 h-3.5 text-emerald-200" />
               <span>Zero Extra App Fees • Direct Hotel Prices</span>
             </div>
             <h1 className="text-2xl sm:text-4xl md:text-5xl font-black tracking-tight leading-[1.12] font-display">
@@ -169,16 +201,21 @@ export default function HomePage() {
               )}
             </div>
 
-            {/* Live Search Results Popup */}
+            {/* Live Combined Dishes + Hotels Search Results Popup */}
             {isSearchFocused && searchQuery.trim().length > 0 && (
-              <div className="absolute top-full left-0 right-0 mt-2 bg-white text-stone-900 rounded-2xl shadow-2xl border border-stone-200 overflow-hidden max-h-80 overflow-y-auto z-50">
-                {filteredShops.length === 0 ? (
+              <div className="absolute top-full left-0 right-0 mt-2 bg-white text-stone-900 rounded-2xl shadow-2xl border border-stone-200 overflow-hidden max-h-96 overflow-y-auto z-50">
+                {isSearchingCatalog ? (
+                  <div className="p-5 text-center text-xs font-bold text-stone-500">
+                    Searching dishes &amp; hotels...
+                  </div>
+                ) : (searchResults?.dishes?.length || 0) === 0 &&
+                  (searchResults?.shops?.length || filteredShops.length) === 0 ? (
                   <div className="p-5 text-center space-y-2">
                     <p className="text-sm font-bold text-stone-800">
-                      No hotels matched &ldquo;{searchQuery}&rdquo;
+                      No dishes or hotels matched &ldquo;{searchQuery}&rdquo;
                     </p>
                     <p className="text-xs text-stone-500">
-                      Try searching for a restaurant name or city.
+                      Try searching for a dish (e.g. Tiramisu) or a hotel name.
                     </p>
                     <button
                       type="button"
@@ -193,49 +230,102 @@ export default function HomePage() {
                   </div>
                 ) : (
                   <div className="divide-y divide-stone-100">
-                    <div className="px-4 py-2 bg-stone-50 text-[10px] font-black uppercase tracking-wider text-stone-500">
-                      {filteredShops.length} {filteredShops.length === 1 ? 'Hotel' : 'Hotels'} Found
-                    </div>
-                    {filteredShops.map((shop) => {
-                      const thumb =
-                        shop.logoUrl ||
-                        shop.bannerUrl ||
-                        'https://images.unsplash.com/photo-1517248135467-4c7edcad34c4?w=200';
-                      return (
-                        <button
-                          key={shop.id}
-                          type="button"
-                          onClick={() => {
-                            setIsSearchFocused(false);
-                            handleHotelClick(shop);
-                          }}
-                          className="w-full px-4 py-3 flex items-center justify-between gap-3 hover:bg-emerald-50/60 transition text-left cursor-pointer"
-                        >
-                          <div className="flex items-center gap-3 min-w-0">
-                            <img
-                              src={thumb}
-                              alt={shop.name}
-                              className="w-11 h-11 rounded-xl object-cover border border-stone-200 shrink-0 bg-white"
-                            />
-                            <div className="min-w-0">
-                              <div className="font-extrabold text-sm text-stone-900 truncate">
-                                {shop.name}
-                              </div>
-                              <div className="text-xs text-stone-500 truncate flex items-center gap-2 mt-0.5">
-                                <span className="font-bold text-emerald-700">
-                                  {shop.defaultPrepMinutes || 15} mins
-                                </span>
-                                <span>•</span>
-                                <span className="truncate">
-                                  {shop.district || shop.address || 'Partner Outlet'}
-                                </span>
+                    {/* Section 1: Matching Dishes */}
+                    {searchResults?.dishes && searchResults.dishes.length > 0 && (
+                      <div>
+                        <div className="px-4 py-2 bg-stone-50 text-[10px] font-black uppercase tracking-wider text-stone-500 flex items-center gap-1.5">
+                          <UtensilsCrossed className="w-3 h-3 text-emerald-700" />
+                          <span>Dishes ({searchResults.dishes.length})</span>
+                        </div>
+                        {searchResults.dishes.map((dish: any) => (
+                          <button
+                            key={dish.id}
+                            type="button"
+                            onClick={() => {
+                              setIsSearchFocused(false);
+                              router.push(`/shop/${dish.shop.slug}?highlight=${dish.id}`);
+                            }}
+                            className="w-full px-4 py-2.5 flex items-center justify-between gap-3 hover:bg-emerald-50/60 transition text-left cursor-pointer"
+                          >
+                            <div className="flex items-center gap-3 min-w-0">
+                              <img
+                                src={
+                                  dish.imageUrl ||
+                                  'https://images.unsplash.com/photo-1546069901-ba9599a7e63c?w=200'
+                                }
+                                alt={dish.name}
+                                className="w-11 h-11 rounded-xl object-cover border border-stone-200 shrink-0 bg-white"
+                              />
+                              <div className="min-w-0">
+                                <div className="font-extrabold text-sm text-stone-900 truncate">
+                                  {dish.name}
+                                </div>
+                                <div className="text-xs text-stone-500 truncate flex items-center gap-2 mt-0.5">
+                                  <span className="font-black text-emerald-700">
+                                    ₹{Number(dish.price).toFixed(0)}
+                                  </span>
+                                  <span>•</span>
+                                  <span className="truncate font-semibold text-stone-600">
+                                    at {dish.shop.name}
+                                  </span>
+                                </div>
                               </div>
                             </div>
-                          </div>
-                          <ChevronRight className="w-4 h-4 text-emerald-700 shrink-0" />
-                        </button>
-                      );
-                    })}
+                            <ChevronRight className="w-4 h-4 text-emerald-700 shrink-0" />
+                          </button>
+                        ))}
+                      </div>
+                    )}
+
+                    {/* Section 2: Matching Hotels & Cafes */}
+                    {(searchResults?.shops || filteredShops).length > 0 && (
+                      <div>
+                        <div className="px-4 py-2 bg-stone-50 text-[10px] font-black uppercase tracking-wider text-stone-500 flex items-center gap-1.5">
+                          <Store className="w-3 h-3 text-emerald-700" />
+                          <span>Hotels &amp; Cafes ({(searchResults?.shops || filteredShops).length})</span>
+                        </div>
+                        {(searchResults?.shops || filteredShops).map((shop) => {
+                          const thumb =
+                            shop.logoUrl ||
+                            shop.bannerUrl ||
+                            'https://images.unsplash.com/photo-1517248135467-4c7edcad34c4?w=200';
+                          return (
+                            <button
+                              key={shop.id}
+                              type="button"
+                              onClick={() => {
+                                setIsSearchFocused(false);
+                                handleHotelClick(shop);
+                              }}
+                              className="w-full px-4 py-2.5 flex items-center justify-between gap-3 hover:bg-emerald-50/60 transition text-left cursor-pointer"
+                            >
+                              <div className="flex items-center gap-3 min-w-0">
+                                <img
+                                  src={thumb}
+                                  alt={shop.name}
+                                  className="w-11 h-11 rounded-xl object-cover border border-stone-200 shrink-0 bg-white"
+                                />
+                                <div className="min-w-0">
+                                  <div className="font-extrabold text-sm text-stone-900 truncate">
+                                    {shop.name}
+                                  </div>
+                                  <div className="text-xs text-stone-500 truncate flex items-center gap-2 mt-0.5">
+                                    <span className="font-bold text-emerald-700">
+                                      {shop.defaultPrepMinutes || 15} mins
+                                    </span>
+                                    <span>•</span>
+                                    <span className="truncate">
+                                      {shop.district || shop.address || 'Partner Outlet'}
+                                    </span>
+                                  </div>
+                                </div>
+                              </div>
+                              <ChevronRight className="w-4 h-4 text-emerald-700 shrink-0" />
+                            </button>
+                          );
+                        })}
+                      </div>
+                    )}
                   </div>
                 )}
               </div>

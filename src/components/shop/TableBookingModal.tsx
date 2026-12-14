@@ -10,7 +10,7 @@ import {
   Loader2,
   Utensils,
   AlertCircle,
-  Sparkles,
+  LayoutGrid,
 } from 'lucide-react';
 import { publicApi } from '../../lib/api';
 import { Shop, TableAvailabilityItem, TableBooking } from '../../types';
@@ -134,7 +134,9 @@ export default function TableBookingModal({
   const visibleSlots = TIME_SLOTS.filter((slot) => !isSlotInPast(slot, bookingDate));
 
   useEffect(() => {
-    if (visibleSlots.length > 0 && !visibleSlots.includes(timeSlot)) {
+    if (visibleSlots.length === 0) {
+      setSelectedTable(null);
+    } else if (!visibleSlots.includes(timeSlot)) {
       setTimeSlot(visibleSlots[0]);
     }
   }, [bookingDate, visibleSlots, timeSlot]);
@@ -346,7 +348,7 @@ export default function TableBookingModal({
                 <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-stone-100">
                   <div>
                     <h3 className="text-xs sm:text-sm font-black text-slate-900 font-display uppercase tracking-wide flex items-center gap-1.5">
-                      <Sparkles className="w-4 h-4 text-amber-600" />
+                      <LayoutGrid className="w-4 h-4 text-emerald-700" />
                       <span>Dining Hall Floor Preview</span>
                     </h3>
                     <p className="text-[11px] text-stone-500">
@@ -497,7 +499,7 @@ export default function TableBookingModal({
 
               <button
                 type="submit"
-                disabled={isSubmitting || !selectedTable}
+                disabled={isSubmitting || !selectedTable || visibleSlots.length === 0}
                 className="w-full py-3.5 bg-emerald-700 hover:bg-emerald-800 text-white font-display font-black text-xs sm:text-sm uppercase tracking-wider rounded-2xl shadow-lg transition flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
               >
                 {isSubmitting ? (

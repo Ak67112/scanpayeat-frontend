@@ -312,12 +312,12 @@ export default function CartDrawer({ shop }: CartDrawerProps = {}) {
           description: `Order #${activeOrderId} Checkout`,
           order_id: activeRzpOrderId,
           prefill: {
-            name: user?.name || 'Customer',
+            name: user?.name || guestName.trim() || 'Guest Customer',
             email: user?.email || 'customer@hotelkada.com',
-            contact: user?.mobile || '9999999999',
+            contact: user?.mobile || guestPhone.replace(/\D/g, '') || '9999999999',
           },
           theme: {
-            color: '#B91C1C',
+            color: '#047857',
           },
           handler: async function (response: any) {
             try {
@@ -701,7 +701,7 @@ export default function CartDrawer({ shop }: CartDrawerProps = {}) {
 
                       {milestoneNotice && (
                         <div className="p-2 bg-emerald-50 border border-emerald-200 text-emerald-900 text-[11px] rounded-xl font-bold flex items-center gap-2">
-                          <Sparkles className="w-3.5 h-3.5 shrink-0 text-emerald-700" />
+                          <Gift className="w-3.5 h-3.5 shrink-0 text-emerald-700" />
                           <span>{milestoneNotice}</span>
                         </div>
                       )}

@@ -33,7 +33,43 @@ export default function MyOrdersPage() {
   const [tableBookings, setTableBookings] = useState<(TableBooking & { shop?: any })[]>([]);
   const [activeTab, setActiveTab] = useState<'ORDERS' | 'BOOKINGS'>('ORDERS');
   const [cancellingBookingId, setCancellingBookingId] = useState<number | null>(null);
+  const [payingOrderId, setPayingOrderId] = useState<number | null>(null);
   const [isLoading, setIsLoading] = useState(true);
+
+  const handlePayOrderBill = async (order: Order) => {
+    if (typeof window === 'undefined' || !(window as any).Razorpay) {
+      alert('Payment gateway is still loading. Please try again in a moment.');
+      return;
+    }
+    setPayingOrderId(order.id);
+    try {
+      const bill = await publicApi.payBill(order.id);
+      const rzp = new (window as any).Razorpay({
+        key: bill.razorpayKeyId,
+        amount: Math.round(bill.totalAmount * 100),
+        currency: bill.currency || 'INR',
+        name: order.shop?.name || 'Hotel Kada',
+        description: `Bill Settlement • Order #${order.orderCode || order.id}`,
+        order_id: bill.razorpayOrderId,
+        handler: async (response: any) => {
+          await publicApi.verifyPayment({
+            orderId: order.id,
+            razorpay_order_id: response.razorpay_order_id,
+            razorpay_payment_id: response.razorpay_payment_id,
+            razorpay_signature: response.razorpay_signature,
+          });
+          const refreshed = await publicApi.getMyOrders();
+          setOrders(refreshed.orders || []);
+        },
+        theme: { color: '#047857' },
+      });
+      rzp.open();
+    } catch (err: any) {
+      alert(err.message || 'Could not initialize payment');
+    } finally {
+      setPayingOrderId(null);
+    }
+  };
   const [errorMessage, setErrorMessage] = useState('');
 
   // Customer Profile Avatar Upload State
@@ -747,20 +783,34 @@ export default function MyOrdersPage() {
                       )}
                     </div>
 
-                    <div className="flex items-center gap-2">
+                    <div className="flex items-center gap-2 flex-wrap justify-end">
+                      {order.paymentStatus !== 'PAID' && order.orderStatus !== 'CANCELLED' && (
+                        <button
+                          type="button"
+                          disabled={payingOrderId === order.id}
+                          onClick={() => handlePayOrderBill(order)}
+                          className="px-3 py-2 bg-amber-600 hover:bg-amber-700 text-white font-extrabold text-xs rounded-xl transition flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                        >
+                          {payingOrderId === order.id ? (
+                            <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                          ) : null}
+                          <span>Pay Bill</span>
+                        </button>
+                      )}
+
                       <button
                         type="button"
                         onClick={() => setSelectedReceiptOrder(order)}
                         className="px-3 py-2 bg-stone-100 hover:bg-stone-200 text-stone-700 font-bold text-xs rounded-xl border border-stone-200 transition flex items-center gap-1.5 cursor-pointer"
                         title="View Receipt"
                       >
-                        <Receipt className="w-3.5 h-3.5 text-amber-600" />
+                        <Receipt className="w-3.5 h-3.5 text-emerald-700" />
                         <span>Ticket</span>
                       </button>
 
                       <a
                         href={`/order/${order.id}`}
-                        className="px-3.5 py-2 bg-red-700 hover:bg-red-800 text-white text-xs font-bold rounded-xl flex items-center gap-1.5 transition cursor-pointer shadow-2xs"
+                        className="px-3.5 py-2 bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold rounded-xl flex items-center gap-1.5 transition cursor-pointer shadow-2xs"
                       >
                         <span>Live Status</span>
                         <ArrowRight className="w-3.5 h-3.5" />
@@ -778,17 +828,26 @@ export default function MyOrdersPage() {
           <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs animate-in fade-in duration-200">
             <div className="bg-white rounded-3xl max-w-lg w-full shadow-2xl border border-stone-200 overflow-hidden flex flex-col max-h-[90vh]">
               {/* Header */}
-              <div className="p-5 border-b border-stone-200 bg-gradient-to-r from-red-700 to-amber-600 text-white flex items-center justify-between">
+              <div className="p-5 border-b border-stone-200 bg-gradient-to-r from-emerald-900 to-emerald-700 text-white flex items-center justify-between">
                 <div className="flex items-center gap-3">
                   <div className="w-10 h-10 rounded-xl bg-white/20 flex items-center justify-center">
                     <Receipt className="w-5 h-5 text-white" />
                   </div>
                   <div>
                     <h3 className="font-black text-base">Dining Receipt &amp; Token</h3>
-                    <span className="text-xs font-mono bg-white/25 px-2 py-0.5 rounded-md font-bold">
-                      Token #{selectedReceiptOrder.tokenNumber || selectedReceiptOrder.id} •{' '}
-                      {selectedReceiptOrder.shop?.name || `Shop #${selectedReceiptOrder.shopId}`}
-                    </span>
+                    <div className="flex items-center gap-1.5 flex-wrap mt-0.5">
+                      <span className="text-xs font-mono bg-white/25 px-2 py-0.5 rounded-md font-bold">
+                        Token #{selectedReceiptOrder.tokenNumber || selectedReceiptOrder.id} •{' '}
+                        {selectedReceiptOrder.shop?.name || `Shop #${selectedReceiptOrder.shopId}`}
+                      </span>
+                      <span className="text-[10px] font-black uppercase bg-white/20 px-2 py-0.5 rounded-md">
+                        {selectedReceiptOrder.orderType === 'TAKEAWAY'
+                          ? 'Takeaway'
+                          : selectedReceiptOrder.tableNumber
+                          ? `Dine-In • T#${selectedReceiptOrder.tableNumber}`
+                          : 'Dine-In'}
+                      </span>
+                    </div>
                   </div>
                 </div>
                 <button
@@ -908,7 +967,9 @@ export default function MyOrdersPage() {
                       </>
                     )}
                   <div className="flex justify-between items-baseline pt-2 border-t border-amber-200">
-                    <span className="font-extrabold text-stone-900 text-sm">Net Total</span>
+                    <span className="font-extrabold text-stone-900 text-sm">
+                      {selectedReceiptOrder.paymentStatus === 'PAID' ? 'Total Paid' : 'Total Payable'}
+                    </span>
                     <span className="font-black text-stone-900 text-xl font-mono">
                       ₹{Number(selectedReceiptOrder.totalAmount ?? selectedReceiptOrder.total ?? 0)}
                     </span>

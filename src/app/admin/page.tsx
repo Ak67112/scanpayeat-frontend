@@ -2065,11 +2065,11 @@ export default function AdminDashboard() {
                           <td className="p-4">
                             {s.hasDining ? (
                               <span className="px-2.5 py-1 rounded-full text-[11px] font-black bg-amber-50 text-amber-900 border border-amber-300 inline-flex items-center gap-1 shadow-2xs">
-                                🍽️ Dine-in ({s.tableCount || 0} Tables)
+                                Dine-in ({s.tableCount || 0} Tables)
                               </span>
                             ) : (
                               <span className="px-2.5 py-1 rounded-full text-[11px] font-bold bg-slate-100 text-slate-700 border border-slate-200 inline-flex items-center gap-1">
-                                🛍️ Counter / Takeaway
+                                Counter / Takeaway
                               </span>
                             )}
                           </td>
@@ -2086,11 +2086,11 @@ export default function AdminDashboard() {
                               </span>
                               {s.hasDining && s.tableQrScans ? (
                                 <span className="text-[10px] text-slate-500 font-medium block mt-1">
-                                  🍽️ {s.totalQrScans ? Math.max(0, s.totalQrScans - (s.counterQrScans || 0)) : 0} dining • 🛍️ {s.counterQrScans || 0} counter
+                                  {s.totalQrScans ? Math.max(0, s.totalQrScans - (s.counterQrScans || 0)) : 0} dining • {s.counterQrScans || 0} counter
                                 </span>
                               ) : (
                                 <span className="text-[10px] text-slate-400 font-medium block mt-1">
-                                  🛍️ Counter / Takeaway
+                                  Counter / Takeaway
                                 </span>
                               )}
                             </button>
@@ -2117,11 +2117,11 @@ export default function AdminDashboard() {
                           <td className="p-4">
                             {s.isOrderingEnabled !== false ? (
                               <span className="px-2 py-0.5 rounded-md text-[10px] font-black bg-emerald-50 text-emerald-700 border border-emerald-200">
-                                🟢 ON
+                                ON
                               </span>
                             ) : (
                               <span className="px-2 py-0.5 rounded-md text-[10px] font-black bg-rose-50 text-rose-700 border border-rose-200">
-                                🔴 OFF
+                                OFF
                               </span>
                             )}
                           </td>
@@ -2879,10 +2879,10 @@ export default function AdminDashboard() {
                     className="text-xs px-2.5 py-1.5 bg-slate-50 border border-slate-300 rounded-xl font-medium"
                   >
                     <option value="ALL">All Coupons ({coupons.length})</option>
-                    <option value="GLOBAL">🌐 Global Platform Offers Only</option>
+                    <option value="GLOBAL">Global Platform Offers Only</option>
                     {shops.map((s) => (
                       <option key={s.id} value={String(s.id)}>
-                        🏪 {s.name} Only
+                        {s.name} Only
                       </option>
                     ))}
                   </select>
@@ -2926,7 +2926,7 @@ export default function AdminDashboard() {
                             <td className="p-4">
                               {c.isGlobal ? (
                                 <span className="inline-flex items-center gap-1 text-[11px] font-bold px-2.5 py-1 rounded-lg bg-emerald-50 text-emerald-800 border border-emerald-200">
-                                  <span>🌐 Global (All Restaurants)</span>
+                                  <span>Global (All Restaurants)</span>
                                 </span>
                               ) : c.applicableShops && c.applicableShops.length > 0 ? (
                                 <span
@@ -2934,21 +2934,21 @@ export default function AdminDashboard() {
                                   title={c.applicableShops.map((s: any) => s.name).join(', ')}
                                 >
                                   <span>
-                                    🏪 {c.applicableShops.length} Stores ({c.applicableShops.slice(0, 2).map((s: any) => s.name).join(', ')}
+                                    {c.applicableShops.length} Stores ({c.applicableShops.slice(0, 2).map((s: any) => s.name).join(', ')}
                                     {c.applicableShops.length > 2 ? '...' : ''})
                                   </span>
                                 </span>
                               ) : c.targetDistrict ? (
                                 <span className="inline-flex items-center gap-1 text-[11px] font-bold px-2.5 py-1 rounded-lg bg-sky-50 text-sky-800 border border-sky-200">
-                                  <span>🏙️ {c.targetDistrict}{c.targetState ? `, ${c.targetState}` : ''}</span>
+                                  <span>{c.targetDistrict}{c.targetState ? `, ${c.targetState}` : ''}</span>
                                 </span>
                               ) : c.targetState ? (
                                 <span className="inline-flex items-center gap-1 text-[11px] font-bold px-2.5 py-1 rounded-lg bg-indigo-50 text-indigo-800 border border-indigo-200">
-                                  <span>📍 {c.targetState} (All Stores)</span>
+                                  <span>{c.targetState} (All Stores)</span>
                                 </span>
                               ) : (
                                 <span className="inline-flex items-center gap-1 text-[11px] font-bold px-2.5 py-1 rounded-lg bg-amber-50 text-amber-800 border border-amber-200">
-                                  <span>🏪 {c.shop?.name || `Shop #${c.shopId}`}</span>
+                                  <span>{c.shop?.name || `Shop #${c.shopId}`}</span>
                                 </span>
                               )}
                             </td>
@@ -3241,9 +3241,9 @@ export default function AdminDashboard() {
                                   }`}
                                 >
                                   <option value="PENDING">⏳ Pending</option>
-                                  <option value="CONTACTED">📞 Contacted</option>
-                                  <option value="ONBOARDED">🎉 Onboarded</option>
-                                  <option value="REJECTED">❌ Rejected</option>
+                                  <option value="CONTACTED">Contacted</option>
+                                  <option value="ONBOARDED">Onboarded</option>
+                                  <option value="REJECTED">Rejected</option>
                                 </select>
                               </td>
 
@@ -3521,7 +3521,7 @@ export default function AdminDashboard() {
                           : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-100 font-medium'
                       }`}
                     >
-                      <span className="text-base">🍽️</span>
+                      <span className="text-base"></span>
                       <div>
                         <span className="text-xs block leading-tight">Dine-in Service</span>
                         <span className={`text-[10px] block ${shopHasDining ? 'text-amber-100' : 'text-slate-400'}`}>
@@ -3542,7 +3542,7 @@ export default function AdminDashboard() {
                           : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-100 font-medium'
                       }`}
                     >
-                      <span className="text-base">🛍️</span>
+                      <span className="text-base"></span>
                       <div>
                         <span className="text-xs block leading-tight">Non-Dining</span>
                         <span className={`text-[10px] block ${!shopHasDining ? 'text-purple-100' : 'text-slate-400'}`}>
@@ -3796,7 +3796,7 @@ export default function AdminDashboard() {
                           : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-100 font-medium'
                       }`}
                     >
-                      <span className="text-base">🍽️</span>
+                      <span className="text-base"></span>
                       <div>
                         <span className="text-xs block leading-tight">Dine-in Service</span>
                         <span className={`text-[10px] block ${editShopHasDining ? 'text-amber-100' : 'text-slate-400'}`}>
@@ -3817,7 +3817,7 @@ export default function AdminDashboard() {
                           : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-100 font-medium'
                       }`}
                     >
-                      <span className="text-base">🛍️</span>
+                      <span className="text-base"></span>
                       <div>
                         <span className="text-xs block leading-tight">Non-Dining</span>
                         <span className={`text-[10px] block ${!editShopHasDining ? 'text-purple-100' : 'text-slate-400'}`}>

@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { usePathname } from 'next/navigation';
 import Link from 'next/link';
 import { useAuth } from '../../context/AuthContext';
@@ -12,7 +12,7 @@ import {
   ShoppingBag,
   Menu,
   X,
-  Sparkles,
+  Tag,
   ArrowRight,
   Clock,
   Compass,
@@ -24,6 +24,23 @@ export default function Navbar() {
   const { user, logout } = useAuth();
   const { totalItems, setIsCartOpen } = useCart();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [isNavHidden, setIsNavHidden] = useState(false);
+  const lastScrollY = useRef(0);
+
+  useEffect(() => {
+    const onScroll = () => {
+      const y = window.scrollY;
+      if (y > 64 && y > lastScrollY.current + 6) {
+        setIsNavHidden(true);
+        setMobileMenuOpen(false);
+      } else if (y < lastScrollY.current - 6 || y < 24) {
+        setIsNavHidden(false);
+      }
+      lastScrollY.current = y;
+    };
+    window.addEventListener('scroll', onScroll, { passive: true });
+    return () => window.removeEventListener('scroll', onScroll);
+  }, []);
   const [activeShopBrand, setActiveShopBrand] = useState<{
     name: string;
     logoUrl?: string | null;
@@ -71,7 +88,11 @@ export default function Navbar() {
   }, [shopSlug]);
 
   return (
-    <header className="sticky top-0 z-40 bg-[#FAF7F2]/95 backdrop-blur-md border-b border-[#E8DFC8] shadow-xs">
+    <header
+      className={`sticky top-0 z-40 bg-gradient-to-r from-emerald-900 via-emerald-800 to-emerald-900 text-white border-b border-emerald-700/60 shadow-md transition-transform duration-300 ${
+        isNavHidden ? '-translate-y-full pointer-events-none' : 'translate-y-0'
+      }`}
+    >
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         <div className="flex items-center justify-between h-16 sm:h-20">
           {/* Shop-Branded Header on /shop/[slug], HotelKada Logo elsewhere */}
@@ -80,7 +101,7 @@ export default function Navbar() {
               <div className="flex items-center gap-2.5 min-w-0">
                 <Link
                   href="/"
-                  className="p-2 rounded-xl bg-white hover:bg-stone-100 border border-[#E8DFC8] text-stone-700 transition shrink-0"
+                  className="p-2 rounded-xl bg-white/15 hover:bg-white/25 border border-white/20 text-white transition shrink-0"
                   aria-label="Back to HotelKada"
                 >
                   <ArrowLeft className="w-4 h-4" />
@@ -95,29 +116,32 @@ export default function Navbar() {
                     <img
                       src={activeShopBrand.logoUrl}
                       alt={activeShopBrand.name}
-                      className="w-9 h-9 sm:w-11 sm:h-11 rounded-xl object-cover border border-stone-200 shadow-xs shrink-0 bg-white group-hover:scale-105 transition-transform"
+                      className="w-11 h-11 sm:w-14 sm:h-14 rounded-2xl object-cover border-2 border-white/30 shadow-sm shrink-0 bg-white group-hover:scale-105 transition-transform"
                     />
                   ) : (
-                    <div className="w-9 h-9 sm:w-11 sm:h-11 rounded-xl bg-emerald-700 text-white flex items-center justify-center font-black text-base font-display shrink-0">
+                    <div className="w-11 h-11 sm:w-14 sm:h-14 rounded-2xl bg-white text-emerald-800 flex items-center justify-center font-black text-lg font-display shrink-0 shadow-sm">
                       {activeShopBrand.name.charAt(0)}
                     </div>
                   )}
                   <div className="min-w-0">
-                    <span className="block font-black text-base sm:text-lg text-stone-900 truncate font-display leading-tight group-hover:text-emerald-700 transition-colors">
+                    <span className="block font-black text-base sm:text-xl text-white truncate font-display leading-tight group-hover:text-emerald-100 transition-colors">
                       {activeShopBrand.name}
                     </span>
-                    <span className="block text-[10px] font-bold text-emerald-700 tracking-wide uppercase">
+                    <span className="block text-[10px] font-bold text-emerald-100/90 tracking-wide uppercase">
                       via HotelKada • Tap for info
                     </span>
                   </div>
                 </button>
               </div>
             ) : (
-              <a href="/" className="flex items-center group py-1">
+              <a
+                href="/"
+                className="flex items-center group bg-white px-2.5 py-1 rounded-xl shadow-xs hover:bg-emerald-50 transition"
+              >
                 <img
                   src="/logo.png"
                   alt="Hotel Kada"
-                  className="h-9 sm:h-12 w-auto object-contain transition-transform duration-200 group-hover:scale-105"
+                  className="h-12 sm:h-15 md:h-16 w-auto object-contain transition-transform duration-200 group-hover:scale-105"
                 />
               </a>
             )}
@@ -129,23 +153,23 @@ export default function Navbar() {
               <>
                 <a
                   href="/#how-it-works"
-                  className="text-xs font-bold uppercase tracking-wider text-stone-700 hover:text-emerald-700 transition"
+                  className="text-xs font-bold uppercase tracking-wider text-emerald-50 hover:text-white transition"
                 >
                   How It Works
                 </a>
 
                 <a
                   href="/#hotels-list"
-                  className="text-xs font-bold uppercase tracking-wider text-stone-700 hover:text-emerald-700 transition"
+                  className="text-xs font-bold uppercase tracking-wider text-emerald-50 hover:text-white transition"
                 >
                   Hotels
                 </a>
 
                 <a
                   href="/#offers-rewards"
-                  className="text-xs font-bold uppercase tracking-wider text-stone-700 hover:text-emerald-700 transition flex items-center gap-1.5"
+                  className="text-xs font-bold uppercase tracking-wider text-emerald-50 hover:text-white transition flex items-center gap-1.5"
                 >
-                  <Sparkles className="w-3.5 h-3.5 text-amber-500" />
+                  <Tag className="w-3.5 h-3.5 text-emerald-200" />
                   <span>Offers &amp; Deals</span>
                 </a>
               </>
@@ -153,22 +177,22 @@ export default function Navbar() {
 
             <a
               href="/my-orders"
-              className="text-xs font-bold uppercase tracking-wider text-stone-700 hover:text-emerald-700 transition flex items-center gap-1.5"
+              className="text-xs font-bold uppercase tracking-wider text-emerald-50 hover:text-white transition flex items-center gap-1.5"
             >
-              <Clock className="w-3.5 h-3.5 text-emerald-700" />
+              <Clock className="w-3.5 h-3.5 text-emerald-200" />
               <span>Track Order</span>
             </a>
 
             {/* Cart Button */}
             <button
               onClick={() => setIsCartOpen(true)}
-              className="relative flex items-center gap-2 px-3.5 py-2 bg-stone-100 hover:bg-stone-200 text-stone-800 rounded-xl transition cursor-pointer border border-[#E8DFC8]"
+              className="relative flex items-center gap-2 px-3.5 py-2 bg-white/15 hover:bg-white/25 text-white rounded-xl transition cursor-pointer border border-white/25"
               aria-label="View Cart"
             >
-              <ShoppingCart className="w-4 h-4 text-emerald-700" />
+              <ShoppingCart className="w-4 h-4 text-white" />
               <span className="text-xs font-bold">Cart</span>
               {totalItems > 0 && (
-                <span className="bg-emerald-600 text-white text-[11px] font-black rounded-full min-w-5 h-5 px-1.5 flex items-center justify-center animate-pulse">
+                <span className="bg-white text-emerald-900 text-[11px] font-black rounded-full min-w-5 h-5 px-1.5 flex items-center justify-center">
                   {totalItems}
                 </span>
               )}
@@ -234,16 +258,16 @@ export default function Navbar() {
                 </div>
               </div>
             ) : (
-              <div className="flex items-center space-x-2 pl-2 border-l border-[#E8DFC8]">
+              <div className="flex items-center space-x-2 pl-2 border-l border-emerald-700/60">
                 <a
                   href="/login"
-                  className="text-xs font-bold uppercase tracking-wider text-stone-800 hover:text-emerald-700 px-3.5 py-2 rounded-xl transition font-medium"
+                  className="text-xs font-bold uppercase tracking-wider text-emerald-50 hover:text-white px-3.5 py-2 rounded-xl transition"
                 >
                   Sign In
                 </a>
                 <a
                   href="/register"
-                  className="text-xs font-bold uppercase tracking-wider text-white bg-emerald-600 hover:bg-emerald-700 px-4 py-2 rounded-xl shadow-md shadow-emerald-600/20 transition flex items-center gap-1.5"
+                  className="text-xs font-black uppercase tracking-wider text-emerald-900 bg-white hover:bg-emerald-50 px-4 py-2 rounded-xl shadow-md transition flex items-center gap-1.5"
                 >
                   <span>Sign Up</span>
                   <ArrowRight className="w-3.5 h-3.5" />
@@ -257,12 +281,12 @@ export default function Navbar() {
             {!(shopSlug && totalItems > 0) && (
               <button
                 onClick={() => setIsCartOpen(true)}
-                className="relative p-2.5 text-stone-800 bg-stone-100 rounded-xl border border-[#E8DFC8]"
+                className="relative p-2.5 text-white bg-white/15 hover:bg-white/25 rounded-xl border border-white/25"
                 aria-label="Open Cart"
               >
-                <ShoppingCart className="w-5 h-5 text-emerald-700" />
+                <ShoppingCart className="w-5 h-5 text-white" />
                 {totalItems > 0 && (
-                  <span className="absolute -top-1 -right-1 bg-emerald-600 text-white text-[10px] font-bold rounded-full w-4 h-4 flex items-center justify-center">
+                  <span className="absolute -top-1 -right-1 bg-white text-emerald-900 text-[10px] font-black rounded-full w-4 h-4 flex items-center justify-center">
                     {totalItems}
                   </span>
                 )}
@@ -270,7 +294,7 @@ export default function Navbar() {
             )}
             <button
               onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
-              className="p-2.5 text-stone-800 bg-stone-100 hover:bg-stone-200 rounded-xl border border-[#E8DFC8]"
+              className="p-2.5 text-white bg-white/15 hover:bg-white/25 rounded-xl border border-white/25"
               aria-label="Toggle Navigation Menu"
             >
               {mobileMenuOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
@@ -335,8 +359,8 @@ export default function Navbar() {
               onClick={() => setMobileMenuOpen(false)}
               className="px-3.5 py-2.5 text-xs font-bold text-stone-800 rounded-xl hover:bg-white border border-transparent hover:border-[#E8DFC8] transition flex items-center gap-1.5"
             >
-              <Sparkles className="w-3.5 h-3.5 text-amber-500" />
-              <span>Offers & Deals</span>
+              <Tag className="w-3.5 h-3.5 text-emerald-700" />
+              <span>Offers &amp; Deals</span>
             </a>
 
             <a

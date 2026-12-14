@@ -53,7 +53,7 @@ export default function Footer() {
               <img
                 src="/logo.png"
                 alt="Hotel Kada"
-                className="h-9 w-auto object-contain"
+                className="h-12 sm:h-14 w-auto object-contain"
               />
             </a>
             <p className="text-xs text-stone-400 leading-relaxed">
@@ -61,7 +61,7 @@ export default function Footer() {
             </p>
             <div className="flex items-center gap-2 pt-2">
               <span className="px-2.5 py-1 rounded-full bg-slate-800 text-emerald-400 text-[10px] font-bold border border-slate-700 flex items-center gap-1">
-                <Sparkles className="w-3 h-3" /> Contactless Dining
+                <QrCode className="w-3 h-3" /> Contactless Dining
               </span>
               <span className="px-2.5 py-1 rounded-full bg-slate-800 text-stone-300 text-[10px] font-bold border border-slate-700">
                 Live Kitchen Sync

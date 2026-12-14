@@ -8,7 +8,8 @@ interface CartContextType {
   shopId: number | null;
   shopSlug: string | null;
   tableNumber: string | null;
-  setTableNumber: (table: string | null) => void;
+  tableShopSlug: string | null;
+  setTableNumber: (table: string | null, forShopSlug?: string | null) => void;
   orderType: 'DINE_IN' | 'TAKEAWAY';
   setOrderType: (type: 'DINE_IN' | 'TAKEAWAY') => void;
   isCartOpen: boolean;
@@ -29,6 +30,7 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [shopId, setShopId] = useState<number | null>(null);
   const [shopSlug, setShopSlug] = useState<string | null>(null);
   const [tableNumber, setTableNumber] = useState<string | null>(null);
+  const [tableShopSlug, setTableShopSlug] = useState<string | null>(null);
   const [orderType, setOrderType] = useState<'DINE_IN' | 'TAKEAWAY'>('DINE_IN');
   const [isCartOpen, setIsCartOpen] = useState(false);
 
@@ -45,6 +47,9 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
           if (parsed.tableNumber) {
             setTableNumber(String(parsed.tableNumber));
           }
+          if (parsed.tableShopSlug) {
+            setTableShopSlug(String(parsed.tableShopSlug));
+          }
           if (parsed.orderType === 'TAKEAWAY' || parsed.orderType === 'DINE_IN') {
             setOrderType(parsed.orderType);
           }
@@ -60,12 +65,14 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
     newShopId: number | null,
     newShopSlug: string | null,
     newTable: string | null = tableNumber,
-    newOrderType: 'DINE_IN' | 'TAKEAWAY' = orderType
+    newOrderType: 'DINE_IN' | 'TAKEAWAY' = orderType,
+    newTableShopSlug: string | null = tableShopSlug
   ) => {
     setItems(newItems);
     setShopId(newShopId);
     setShopSlug(newShopSlug);
     setTableNumber(newTable);
+    setTableShopSlug(newTableShopSlug);
     setOrderType(newOrderType);
     localStorage.setItem(
       'hotelkada_cart',
@@ -74,19 +81,22 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
         shopId: newShopId,
         shopSlug: newShopSlug,
         tableNumber: newTable,
+        tableShopSlug: newTableShopSlug,
         orderType: newOrderType,
       })
     );
   };
 
-  const updateTableNumber = (table: string | null) => {
+  const updateTableNumber = (table: string | null, forShopSlug?: string | null) => {
+    const resolvedSlug = table === null ? null : forShopSlug !== undefined ? forShopSlug : tableShopSlug;
     setTableNumber(table);
-    saveCart(items, shopId, shopSlug, table, orderType);
+    setTableShopSlug(resolvedSlug);
+    saveCart(items, shopId, shopSlug, table, orderType, resolvedSlug);
   };
 
   const updateOrderType = (nextType: 'DINE_IN' | 'TAKEAWAY') => {
     setOrderType(nextType);
-    saveCart(items, shopId, shopSlug, tableNumber, nextType);
+    saveCart(items, shopId, shopSlug, tableNumber, nextType, tableShopSlug);
   };
 
   const addToCart = (product: Product, targetShopId: number, targetShopSlug: string) => {
@@ -96,7 +106,7 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
         'Your cart contains items from another shop. Clear your cart and start a new order at this shop?'
       );
       if (!confirmReplace) return;
-      saveCart([{ product, quantity: 1 }], targetShopId, targetShopSlug, null, orderType);
+      saveCart([{ product, quantity: 1 }], targetShopId, targetShopSlug, null, orderType, null);
       setIsCartOpen(true);
       return;
     }
@@ -136,7 +146,7 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
 
   const clearCart = () => {
-    saveCart([], null, null, null, 'DINE_IN');
+    saveCart([], null, null, null, 'DINE_IN', null);
     setIsCartOpen(false);
   };
 
@@ -159,6 +169,7 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
         shopId,
         shopSlug,
         tableNumber,
+        tableShopSlug,
         setTableNumber: updateTableNumber,
         orderType,
         setOrderType: updateOrderType,
