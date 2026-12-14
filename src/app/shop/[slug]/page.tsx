@@ -85,6 +85,13 @@ export default function ShopMenuPage() {
   const [products, setProducts] = useState<Product[]>([]);
   const [coupons, setCoupons] = useState<Coupon[]>([]);
   const [copiedCouponCode, setCopiedCouponCode] = useState<string | null>(null);
+  const [dietFilter, setDietFilter] = useState<'ALL' | 'VEG' | 'NON_VEG'>('ALL');
+
+  useEffect(() => {
+    const openAbout = () => setIsAmbienceOpen(true);
+    window.addEventListener('hk_open_shop_about', openAbout);
+    return () => window.removeEventListener('hk_open_shop_about', openAbout);
+  }, []);
   const [selectedCategoryId, setSelectedCategoryId] = useState<number | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
   const [isLoading, setIsLoading] = useState(true);
@@ -325,13 +332,29 @@ export default function ShopMenuPage() {
     );
   }
 
+  const isNonVegProduct = (p: Product) => {
+    const text = `${p.name} ${p.description || ''}`.toLowerCase();
+    if (/\bpure veg\b|\bveg\b/.test(text) && !/\bnon[- ]?veg\b/.test(text)) {
+      return false;
+    }
+    return /\b(chicken|mutton|egg|fish|prawn|prawns|beef|pork|crab|lamb|duck|bacon|pepperoni|keema|non[- ]?veg|tandoori chicken|chicken biryani|eggless\s*=\s*false)\b/.test(
+      text
+    );
+  };
+
   const filteredProducts = products.filter((p) => {
     const matchesCategory =
       selectedCategoryId === null || p.categoryId === selectedCategoryId;
     const matchesSearch =
       p.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
       (p.description && p.description.toLowerCase().includes(searchQuery.toLowerCase()));
-    return matchesCategory && matchesSearch;
+    const matchesDiet =
+      dietFilter === 'ALL'
+        ? true
+        : dietFilter === 'VEG'
+        ? !isNonVegProduct(p)
+        : isNonVegProduct(p);
+    return matchesCategory && matchesSearch && matchesDiet;
   });
 
   const ambienceList = shop.ambienceImages || [];
@@ -406,17 +429,6 @@ export default function ShopMenuPage() {
                 <span>Book Table</span>
               </button>
             )}
-
-            {(ambienceList.length > 0 || shop.description) && (
-              <button
-                type="button"
-                onClick={() => setIsAmbienceOpen(true)}
-                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-white hover:bg-stone-100 text-stone-700 border border-[#E8DFC8] text-[11px] font-bold transition cursor-pointer"
-              >
-                <Info className="w-3 h-3 text-emerald-700" />
-                <span>About</span>
-              </button>
-            )}
           </div>
         </div>
 
@@ -449,10 +461,10 @@ export default function ShopMenuPage() {
         )}
       </div>
 
-      {/* Clean Swiggy-Style Search Bar (Scrolls naturally without clipping category images) */}
+      {/* Clean Swiggy-Style Search Bar + Veg / Non-Veg Toggle */}
       <div className="bg-[#FAF7F2] pt-3 pb-1">
-        <div className="max-w-6xl mx-auto px-4 sm:px-6 flex items-center justify-between gap-3">
-          <div className="relative w-full">
+        <div className="max-w-6xl mx-auto px-4 sm:px-6 flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5">
+          <div className="relative flex-1">
             <Search className="w-4 h-4 text-stone-400 absolute left-4 top-1/2 -translate-y-1/2" />
             <input
               type="text"
@@ -470,6 +482,65 @@ export default function ShopMenuPage() {
                 <X className="w-4 h-4" />
               </button>
             )}
+          </div>
+
+          {/* Swiggy-Style Veg / Non-Veg Toggle */}
+          <div className="inline-flex items-center bg-white border border-[#E8DFC8] rounded-2xl p-1 gap-1 shrink-0 self-start sm:self-auto shadow-2xs">
+            <button
+              type="button"
+              onClick={() => setDietFilter('ALL')}
+              className={`px-3 py-2 rounded-xl text-xs font-extrabold transition cursor-pointer ${
+                dietFilter === 'ALL'
+                  ? 'bg-stone-900 text-white shadow-xs'
+                  : 'text-stone-600 hover:text-stone-900'
+              }`}
+            >
+              All
+            </button>
+            <button
+              type="button"
+              onClick={() => setDietFilter((prev) => (prev === 'VEG' ? 'ALL' : 'VEG'))}
+              className={`px-3 py-2 rounded-xl text-xs font-extrabold transition cursor-pointer inline-flex items-center gap-1.5 ${
+                dietFilter === 'VEG'
+                  ? 'bg-emerald-700 text-white shadow-xs'
+                  : 'text-stone-700 hover:bg-emerald-50'
+              }`}
+            >
+              <span
+                className={`w-3.5 h-3.5 rounded-sm border-2 flex items-center justify-center ${
+                  dietFilter === 'VEG' ? 'border-white' : 'border-emerald-600'
+                }`}
+              >
+                <span
+                  className={`w-1.5 h-1.5 rounded-full ${
+                    dietFilter === 'VEG' ? 'bg-white' : 'bg-emerald-600'
+                  }`}
+                />
+              </span>
+              <span>Veg</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setDietFilter((prev) => (prev === 'NON_VEG' ? 'ALL' : 'NON_VEG'))}
+              className={`px-3 py-2 rounded-xl text-xs font-extrabold transition cursor-pointer inline-flex items-center gap-1.5 ${
+                dietFilter === 'NON_VEG'
+                  ? 'bg-rose-700 text-white shadow-xs'
+                  : 'text-stone-700 hover:bg-rose-50'
+              }`}
+            >
+              <span
+                className={`w-3.5 h-3.5 rounded-sm border-2 flex items-center justify-center ${
+                  dietFilter === 'NON_VEG' ? 'border-white' : 'border-rose-600'
+                }`}
+              >
+                <span
+                  className={`w-1.5 h-1.5 rounded-full ${
+                    dietFilter === 'NON_VEG' ? 'bg-white' : 'bg-rose-600'
+                  }`}
+                />
+              </span>
+              <span>Non-Veg</span>
+            </button>
           </div>
         </div>
       </div>

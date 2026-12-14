@@ -85,12 +85,17 @@ export default function Navbar() {
                 >
                   <ArrowLeft className="w-4 h-4" />
                 </Link>
-                <Link href={`/shop/${activeShopBrand.slug}`} className="flex items-center gap-2.5 min-w-0">
+                <button
+                  type="button"
+                  onClick={() => window.dispatchEvent(new CustomEvent('hk_open_shop_about'))}
+                  className="flex items-center gap-2.5 min-w-0 text-left cursor-pointer group"
+                  title="View outlet info & photos"
+                >
                   {activeShopBrand.logoUrl ? (
                     <img
                       src={activeShopBrand.logoUrl}
                       alt={activeShopBrand.name}
-                      className="w-9 h-9 sm:w-11 sm:h-11 rounded-xl object-cover border border-stone-200 shadow-xs shrink-0 bg-white"
+                      className="w-9 h-9 sm:w-11 sm:h-11 rounded-xl object-cover border border-stone-200 shadow-xs shrink-0 bg-white group-hover:scale-105 transition-transform"
                     />
                   ) : (
                     <div className="w-9 h-9 sm:w-11 sm:h-11 rounded-xl bg-emerald-700 text-white flex items-center justify-center font-black text-base font-display shrink-0">
@@ -98,14 +103,14 @@ export default function Navbar() {
                     </div>
                   )}
                   <div className="min-w-0">
-                    <span className="block font-black text-base sm:text-lg text-stone-900 truncate font-display leading-tight">
+                    <span className="block font-black text-base sm:text-lg text-stone-900 truncate font-display leading-tight group-hover:text-emerald-700 transition-colors">
                       {activeShopBrand.name}
                     </span>
                     <span className="block text-[10px] font-bold text-emerald-700 tracking-wide uppercase">
-                      via HotelKada
+                      via HotelKada • Tap for info
                     </span>
                   </div>
-                </Link>
+                </button>
               </div>
             ) : (
               <a href="/" className="flex items-center group py-1">
