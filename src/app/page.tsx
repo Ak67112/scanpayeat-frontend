@@ -29,7 +29,26 @@ export default function HomePage() {
   const [shops, setShops] = useState<Shop[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState('');
+  const [isSearchFocused, setIsSearchFocused] = useState(false);
   const [activeFilter, setActiveFilter] = useState<'ALL' | 'DINING' | 'PICKUP'>('ALL');
+  const searchContainerRef = React.useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const handleClickOutside = (e: MouseEvent) => {
+      if (searchContainerRef.current && !searchContainerRef.current.contains(e.target as Node)) {
+        setIsSearchFocused(false);
+      }
+    };
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setIsSearchFocused(false);
+    };
+    document.addEventListener('mousedown', handleClickOutside);
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', handleClickOutside);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, []);
 
   // Smart Entry Choice Modal when clicking a hotel with table booking enabled
   const [selectedShopForIntent, setSelectedShopForIntent] = useState<Shop | null>(null);
@@ -104,9 +123,11 @@ export default function HomePage() {
       <CartDrawer />
 
       {/* ================= HOTELKADA EMERALD HERO (SWIGGY LAYOUT) ================= */}
-      <section className="relative bg-gradient-to-br from-emerald-900 via-emerald-800 to-emerald-950 text-white overflow-hidden pt-8 pb-12 sm:pt-12 sm:pb-16">
-        <div className="absolute -top-24 -right-24 w-80 h-80 rounded-full bg-emerald-400/15 blur-3xl pointer-events-none" />
-        <div className="absolute -bottom-24 -left-24 w-72 h-72 rounded-full bg-amber-300/15 blur-3xl pointer-events-none" />
+      <section className="relative bg-gradient-to-br from-emerald-900 via-emerald-800 to-emerald-950 text-white pt-8 pb-12 sm:pt-12 sm:pb-16">
+        <div className="absolute inset-0 overflow-hidden pointer-events-none">
+          <div className="absolute -top-24 -right-24 w-80 h-80 rounded-full bg-emerald-400/15 blur-3xl" />
+          <div className="absolute -bottom-24 -left-24 w-72 h-72 rounded-full bg-amber-300/15 blur-3xl" />
+        </div>
 
         <div className="max-w-6xl mx-auto px-4 sm:px-6 relative z-10">
           <div className="text-center max-w-3xl mx-auto mb-7 sm:mb-9">
@@ -123,27 +144,106 @@ export default function HomePage() {
             </p>
           </div>
 
-          {/* Single Clean Search Bar */}
-          <div className="max-w-2xl mx-auto mb-7 sm:mb-9">
+          {/* Single Clean Search Bar with Live Dropdown Popup */}
+          <div ref={searchContainerRef} className="relative max-w-2xl mx-auto mb-7 sm:mb-9 z-30">
             <div className="bg-white rounded-2xl flex items-center px-4 py-3.5 shadow-lg shadow-black/10">
               <Search className="w-5 h-5 text-emerald-700 shrink-0 mr-3" />
               <input
                 type="text"
                 value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
+                onFocus={() => setIsSearchFocused(true)}
+                onChange={(e) => {
+                  setSearchQuery(e.target.value);
+                  setIsSearchFocused(true);
+                }}
                 placeholder="Search for hotel, cafe, biryani, cake..."
                 className="w-full text-sm font-semibold text-stone-800 placeholder:text-stone-400 focus:outline-none bg-transparent"
               />
               {searchQuery && (
                 <button
                   type="button"
-                  onClick={() => setSearchQuery('')}
+                  onClick={() => {
+                    setSearchQuery('');
+                    setIsSearchFocused(false);
+                  }}
                   className="text-stone-400 hover:text-stone-600 ml-1 cursor-pointer"
                 >
                   <X className="w-4 h-4" />
                 </button>
               )}
             </div>
+
+            {/* Live Search Results Popup */}
+            {isSearchFocused && searchQuery.trim().length > 0 && (
+              <div className="absolute top-full left-0 right-0 mt-2 bg-white text-stone-900 rounded-2xl shadow-2xl border border-stone-200 overflow-hidden max-h-80 overflow-y-auto z-50">
+                {filteredShops.length === 0 ? (
+                  <div className="p-5 text-center space-y-2">
+                    <p className="text-sm font-bold text-stone-800">
+                      No hotels matched &ldquo;{searchQuery}&rdquo;
+                    </p>
+                    <p className="text-xs text-stone-500">
+                      Try searching for a restaurant name or city.
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSearchQuery('');
+                        setIsSearchFocused(false);
+                      }}
+                      className="mt-1 px-4 py-1.5 bg-emerald-700 text-white text-xs font-extrabold rounded-full cursor-pointer"
+                    >
+                      Clear Search
+                    </button>
+                  </div>
+                ) : (
+                  <div className="divide-y divide-stone-100">
+                    <div className="px-4 py-2 bg-stone-50 text-[10px] font-black uppercase tracking-wider text-stone-500">
+                      {filteredShops.length} {filteredShops.length === 1 ? 'Hotel' : 'Hotels'} Found
+                    </div>
+                    {filteredShops.map((shop) => {
+                      const thumb =
+                        shop.logoUrl ||
+                        shop.bannerUrl ||
+                        'https://images.unsplash.com/photo-1517248135467-4c7edcad34c4?w=200';
+                      return (
+                        <button
+                          key={shop.id}
+                          type="button"
+                          onClick={() => {
+                            setIsSearchFocused(false);
+                            handleHotelClick(shop);
+                          }}
+                          className="w-full px-4 py-3 flex items-center justify-between gap-3 hover:bg-emerald-50/60 transition text-left cursor-pointer"
+                        >
+                          <div className="flex items-center gap-3 min-w-0">
+                            <img
+                              src={thumb}
+                              alt={shop.name}
+                              className="w-11 h-11 rounded-xl object-cover border border-stone-200 shrink-0 bg-white"
+                            />
+                            <div className="min-w-0">
+                              <div className="font-extrabold text-sm text-stone-900 truncate">
+                                {shop.name}
+                              </div>
+                              <div className="text-xs text-stone-500 truncate flex items-center gap-2 mt-0.5">
+                                <span className="font-bold text-emerald-700">
+                                  {shop.defaultPrepMinutes || 15} mins
+                                </span>
+                                <span>•</span>
+                                <span className="truncate">
+                                  {shop.district || shop.address || 'Partner Outlet'}
+                                </span>
+                              </div>
+                            </div>
+                          </div>
+                          <ChevronRight className="w-4 h-4 text-emerald-700 shrink-0" />
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            )}
           </div>
 
           {/* Two Crisp White Service Cards */}
