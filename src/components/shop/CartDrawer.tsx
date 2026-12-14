@@ -49,6 +49,9 @@ export default function CartDrawer({ shop }: CartDrawerProps = {}) {
   const router = useRouter();
 
   const [notes, setNotes] = useState('');
+  const [guestName, setGuestName] = useState('');
+  const [guestPhone, setGuestPhone] = useState('');
+  const [showPromoAndNotes, setShowPromoAndNotes] = useState(false);
   const [isCheckingOut, setIsCheckingOut] = useState(false);
   const [errorMessage, setErrorMessage] = useState('');
   const [confirmedOrder, setConfirmedOrder] = useState<Order | null>(null);
@@ -204,11 +207,21 @@ export default function CartDrawer({ shop }: CartDrawerProps = {}) {
   const handleCheckout = async () => {
     if (!shopId || items.length === 0) return;
 
-    if (!user) {
-      setIsCartOpen(false);
-      const redirectPath = typeof window !== 'undefined' ? window.location.pathname : '';
-      router.push(`/login${redirectPath ? `?redirect=${encodeURIComponent(redirectPath)}` : ''}`);
+    if (activeShop?.hasDining === false && activeShop?.hasTakeaway === false) {
+      setErrorMessage('This restaurant has currently disabled both dine-in and takeaway ordering.');
       return;
+    }
+
+    if (!user) {
+      const cleanPhone = guestPhone.replace(/\D/g, '');
+      if (!guestName.trim()) {
+        setErrorMessage('Please enter your name for your order token.');
+        return;
+      }
+      if (!/^[6-9]\d{9}$/.test(cleanPhone)) {
+        setErrorMessage('Please enter a valid 10-digit mobile number.');
+        return;
+      }
     }
 
     setIsCheckingOut(true);
@@ -221,6 +234,8 @@ export default function CartDrawer({ shop }: CartDrawerProps = {}) {
         orderType: effectiveOrderType,
         paymentMethod: selectedPaymentMode,
         tableNumber: effectiveOrderType === 'DINE_IN' && tableNumber ? tableNumber : undefined,
+        customerName: !user ? guestName.trim() : undefined,
+        customerPhone: !user ? guestPhone.replace(/\D/g, '') : undefined,
         items: items.map((i) => ({
           productId: i.product.id,
           quantity: i.quantity,
@@ -635,93 +650,109 @@ export default function CartDrawer({ shop }: CartDrawerProps = {}) {
               </div>
             )}
 
-            {/* Kitchen Instructions & Coupons inside Scroll Area */}
+            {/* Collapsed Kitchen Instructions & Coupons Accordion */}
             {items.length > 0 && (
-              <div className="space-y-4 pt-2">
-                <div>
-                  <label className="block text-xs font-bold text-stone-700 mb-1 tracking-wide uppercase">
-                    Kitchen Instructions / Notes (Optional)
-                  </label>
-                  <input
-                    type="text"
-                    value={notes}
-                    onChange={(e) => setNotes(e.target.value)}
-                    placeholder="e.g. Extra spicy, no onions, cutlery needed"
-                    className="w-full text-xs px-3.5 py-2.5 border border-[#E8DFC8] rounded-xl focus:outline-hidden focus:ring-2 focus:ring-red-600 bg-white text-stone-900 placeholder:text-stone-400 font-medium"
-                  />
-                </div>
-
-                {/* Coupon Codes & Daily Milestone Rewards */}
-                <div className="bg-amber-50/70 border border-amber-200/90 rounded-2xl p-3.5 space-y-2.5">
-                  <div className="flex items-center justify-between text-xs font-bold text-stone-800">
-                    <span className="flex items-center gap-1.5">
-                      <Gift className="w-4 h-4 text-emerald-700" />
-                      <span>Offers &amp; Coupon Codes</span>
+              <div className="pt-1">
+                <button
+                  type="button"
+                  onClick={() => setShowPromoAndNotes((prev) => !prev)}
+                  className="w-full py-2.5 px-3.5 bg-white hover:bg-stone-50 border border-[#E8DFC8] rounded-2xl flex items-center justify-between text-xs font-extrabold text-stone-700 transition cursor-pointer"
+                >
+                  <span className="flex items-center gap-2">
+                    <Tag className="w-3.5 h-3.5 text-emerald-700" />
+                    <span>
+                      {appliedCoupon
+                        ? `Coupon ${appliedCoupon} applied (-₹${discountAmount})`
+                        : '+ Add Promo Code / Cooking Note'}
                     </span>
-                    {discountAmount > 0 && (
-                      <span className="text-emerald-700 font-extrabold bg-emerald-100 px-2 py-0.5 rounded-full text-[11px]">
-                        -₹{discountAmount} SAVED
-                      </span>
-                    )}
-                  </div>
+                  </span>
+                  <span className="text-[11px] font-bold text-emerald-700">
+                    {showPromoAndNotes ? 'Hide' : 'Open'}
+                  </span>
+                </button>
 
-                  {milestoneNotice && (
-                    <div className="p-2.5 bg-gradient-to-r from-red-600 to-amber-600 text-white text-xs rounded-xl font-bold flex items-center gap-2 shadow-xs">
-                      <Sparkles className="w-4 h-4 shrink-0 text-amber-200 animate-pulse" />
-                      <span>{milestoneNotice}</span>
-                    </div>
-                  )}
-
-                  <div className="flex gap-2">
-                    <div className="relative flex-1">
-                      <Tag className="w-3.5 h-3.5 absolute left-3 top-3 text-stone-400" />
+                {showPromoAndNotes && (
+                  <div className="mt-2.5 space-y-3 bg-white border border-[#E8DFC8] rounded-2xl p-3.5">
+                    <div>
+                      <label className="block text-[11px] font-bold text-stone-700 mb-1 uppercase tracking-wide">
+                        Cooking Note (Optional)
+                      </label>
                       <input
                         type="text"
-                        value={couponInput}
-                        onChange={(e) => setCouponInput(e.target.value.toUpperCase())}
-                        placeholder="Enter promo coupon code"
-                        className="w-full pl-8 pr-3 py-2 text-xs border border-stone-300 rounded-xl bg-white font-mono font-bold tracking-wider uppercase focus:outline-hidden focus:ring-2 focus:ring-red-600"
+                        value={notes}
+                        onChange={(e) => setNotes(e.target.value)}
+                        placeholder="e.g. Less spicy, no onions, cutlery needed"
+                        className="w-full text-xs px-3 py-2 border border-[#E8DFC8] rounded-xl focus:outline-hidden focus:ring-2 focus:ring-emerald-700 bg-[#FAF7F2] text-stone-900 placeholder:text-stone-400 font-medium"
                       />
                     </div>
-                    <button
-                      type="button"
-                      onClick={() => checkDiscounts(couponInput.trim())}
-                      disabled={isApplyingCoupon || !couponInput.trim()}
-                      className="px-3 py-2 bg-stone-900 hover:bg-black text-white text-xs font-black rounded-xl uppercase tracking-wider transition disabled:opacity-50 cursor-pointer"
-                    >
-                      {isApplyingCoupon ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : 'Apply'}
-                    </button>
-                  </div>
 
-                  {couponError && (
-                    <p className="text-[11px] text-rose-600 font-semibold">{couponError}</p>
-                  )}
+                    <div className="space-y-2 pt-1 border-t border-stone-100">
+                      <div className="flex items-center justify-between text-xs font-bold text-stone-800">
+                        <span className="flex items-center gap-1.5">
+                          <Gift className="w-3.5 h-3.5 text-emerald-700" />
+                          <span>Promo Code</span>
+                        </span>
+                        {discountAmount > 0 && (
+                          <span className="text-emerald-700 font-extrabold bg-emerald-100 px-2 py-0.5 rounded-full text-[10px]">
+                            -₹{discountAmount} SAVED
+                          </span>
+                        )}
+                      </div>
 
-                  {/* Available Quick Coupon Codes */}
-                  <div className="flex items-center gap-1.5 pt-0.5 flex-wrap">
-                    <span className="text-[10px] text-stone-500 font-medium">Offers:</span>
-                    {(availableCoupons.length > 0
-                      ? availableCoupons.slice(0, 4).map((c: any) => c.code)
-                      : ['WELCOME10', 'FLAT50', 'TASTY20']
-                    ).map((code: string) => (
-                      <button
-                        key={code}
-                        type="button"
-                        onClick={() => {
-                          setCouponInput(code);
-                          checkDiscounts(code);
-                        }}
-                        className={`text-[10px] font-mono font-bold px-2 py-0.5 rounded-lg border transition cursor-pointer ${
-                          appliedCoupon === code
-                            ? 'bg-emerald-700 text-white border-emerald-700'
-                            : 'bg-white text-stone-700 border-stone-200 hover:border-red-400'
-                        }`}
-                      >
-                        %{code}
-                      </button>
-                    ))}
+                      {milestoneNotice && (
+                        <div className="p-2 bg-emerald-50 border border-emerald-200 text-emerald-900 text-[11px] rounded-xl font-bold flex items-center gap-2">
+                          <Sparkles className="w-3.5 h-3.5 shrink-0 text-emerald-700" />
+                          <span>{milestoneNotice}</span>
+                        </div>
+                      )}
+
+                      <div className="flex gap-2">
+                        <input
+                          type="text"
+                          value={couponInput}
+                          onChange={(e) => setCouponInput(e.target.value.toUpperCase())}
+                          placeholder="Enter promo code"
+                          className="flex-1 px-3 py-2 text-xs border border-stone-200 rounded-xl bg-[#FAF7F2] font-mono font-bold uppercase focus:outline-hidden focus:ring-2 focus:ring-emerald-700"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => checkDiscounts(couponInput.trim())}
+                          disabled={isApplyingCoupon || !couponInput.trim()}
+                          className="px-3.5 py-2 bg-stone-900 hover:bg-black text-white text-xs font-black rounded-xl uppercase tracking-wider transition disabled:opacity-50 cursor-pointer"
+                        >
+                          {isApplyingCoupon ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : 'Apply'}
+                        </button>
+                      </div>
+
+                      {couponError && (
+                        <p className="text-[11px] text-rose-600 font-semibold">{couponError}</p>
+                      )}
+
+                      {availableCoupons.length > 0 && (
+                        <div className="flex items-center gap-1.5 pt-0.5 flex-wrap">
+                          <span className="text-[10px] text-stone-500 font-medium">Available:</span>
+                          {availableCoupons.slice(0, 4).map((c: any) => (
+                            <button
+                              key={c.code}
+                              type="button"
+                              onClick={() => {
+                                setCouponInput(c.code);
+                                checkDiscounts(c.code);
+                              }}
+                              className={`text-[10px] font-mono font-bold px-2 py-0.5 rounded-lg border transition cursor-pointer ${
+                                appliedCoupon === c.code
+                                  ? 'bg-emerald-700 text-white border-emerald-700'
+                                  : 'bg-stone-50 text-stone-700 border-stone-200 hover:border-emerald-500'
+                              }`}
+                            >
+                              {c.code}
+                            </button>
+                          ))}
+                        </div>
+                      )}
+                    </div>
                   </div>
-                </div>
+                )}
               </div>
             )}
           </div>
@@ -774,46 +805,95 @@ export default function CartDrawer({ shop }: CartDrawerProps = {}) {
 
               <div className="space-y-2.5">
                 {/* Payment Timing Selector */}
-                {user && shopTaxInfo?.isQrActive !== false && shop?.isOrderingEnabled !== false && (
-                  <div className="grid grid-cols-2 gap-2 p-1 bg-stone-100 rounded-xl border border-stone-200">
-                    <button
-                      type="button"
-                      onClick={() => setSelectedPaymentMode('ONLINE')}
-                      className={`py-2 px-2.5 rounded-lg text-[11px] font-extrabold transition cursor-pointer ${
-                        selectedPaymentMode === 'ONLINE'
-                          ? 'bg-white text-stone-900 shadow-xs'
-                          : 'text-stone-500 hover:text-stone-800'
-                      }`}
-                    >
-                      Pay Online Now
-                    </button>
-                    {(effectiveOrderType === 'DINE_IN' || activeShop?.requireOnlinePayment === false) && (
+                {shopTaxInfo?.isQrActive !== false &&
+                  shop?.isOrderingEnabled !== false &&
+                  !(activeShop?.hasDining === false && activeShop?.hasTakeaway === false) && (
+                    <div className="grid grid-cols-2 gap-2 p-1 bg-stone-100 rounded-xl border border-stone-200">
                       <button
                         type="button"
-                        onClick={() => setSelectedPaymentMode('COUNTER')}
+                        onClick={() => setSelectedPaymentMode('ONLINE')}
                         className={`py-2 px-2.5 rounded-lg text-[11px] font-extrabold transition cursor-pointer ${
-                          selectedPaymentMode === 'COUNTER'
-                            ? 'bg-emerald-600 text-white shadow-xs'
+                          selectedPaymentMode === 'ONLINE'
+                            ? 'bg-white text-stone-900 shadow-xs'
                             : 'text-stone-500 hover:text-stone-800'
                         }`}
                       >
-                        {effectiveOrderType === 'DINE_IN' ? 'Pay After Meal' : 'Pay in Hand'}
+                        Pay Online Now
                       </button>
-                    )}
-                  </div>
-                )}
+                      {(effectiveOrderType === 'DINE_IN' || activeShop?.requireOnlinePayment === false) && (
+                        <button
+                          type="button"
+                          onClick={() => setSelectedPaymentMode('COUNTER')}
+                          className={`py-2 px-2.5 rounded-lg text-[11px] font-extrabold transition cursor-pointer ${
+                            selectedPaymentMode === 'COUNTER'
+                              ? 'bg-emerald-600 text-white shadow-xs'
+                              : 'text-stone-500 hover:text-stone-800'
+                          }`}
+                        >
+                          {effectiveOrderType === 'DINE_IN' ? 'Pay After Meal' : 'Pay in Hand'}
+                        </button>
+                      )}
+                    </div>
+                  )}
+
+                {/* 1-Tap Guest Quick Checkout when not signed in */}
+                {!user &&
+                  shopTaxInfo?.isQrActive !== false &&
+                  shop?.isOrderingEnabled !== false &&
+                  !(activeShop?.hasDining === false && activeShop?.hasTakeaway === false) && (
+                    <div className="bg-white border border-[#E8DFC8] rounded-xl p-2.5 space-y-2">
+                      <div className="flex items-center justify-between">
+                        <span className="text-[10px] font-black uppercase tracking-wider text-stone-600">
+                          Guest Quick Order (No password)
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setIsCartOpen(false);
+                            const redirectPath = typeof window !== 'undefined' ? window.location.pathname : '';
+                            router.push(`/login${redirectPath ? `?redirect=${encodeURIComponent(redirectPath)}` : ''}`);
+                          }}
+                          className="text-[10px] font-extrabold text-emerald-700 hover:underline cursor-pointer"
+                        >
+                          Sign In instead
+                        </button>
+                      </div>
+                      <div className="grid grid-cols-2 gap-2">
+                        <input
+                          type="text"
+                          value={guestName}
+                          onChange={(e) => setGuestName(e.target.value)}
+                          placeholder="Your Name"
+                          className="text-xs px-2.5 py-2 rounded-lg border border-stone-200 bg-[#FAF7F2] focus:outline-hidden focus:ring-2 focus:ring-emerald-700 font-semibold"
+                        />
+                        <input
+                          type="tel"
+                          value={guestPhone}
+                          onChange={(e) => setGuestPhone(e.target.value)}
+                          placeholder="10-digit Mobile"
+                          maxLength={10}
+                          className="text-xs px-2.5 py-2 rounded-lg border border-stone-200 bg-[#FAF7F2] focus:outline-hidden focus:ring-2 focus:ring-emerald-700 font-semibold"
+                        />
+                      </div>
+                    </div>
+                  )}
 
                 {shopTaxInfo?.isQrActive === false ? (
                   <div className="w-full py-3.5 px-4 bg-stone-100 border border-stone-300 text-stone-500 font-display font-black text-xs uppercase tracking-wider rounded-xl flex items-center justify-center space-x-2">
                     <AlertCircle className="w-4 h-4 text-stone-400" />
                     <span>Online Ordering Paused by Outlet</span>
                   </div>
+                ) : activeShop?.hasDining === false && activeShop?.hasTakeaway === false ? (
+                  <div className="w-full py-3.5 px-4 bg-stone-100 border border-stone-300 text-stone-500 font-display font-black text-xs uppercase tracking-wider rounded-xl flex items-center justify-center space-x-2">
+                    <AlertCircle className="w-4 h-4 text-stone-400" />
+                    <span>Ordering Disabled by Restaurant</span>
+                  </div>
                 ) : shop?.isOrderingEnabled === false ? (
                   <div className="w-full py-3.5 px-4 bg-amber-50 border border-amber-300 text-amber-900 font-display font-black text-xs uppercase tracking-wider rounded-xl flex items-center justify-center space-x-2">
                     <AlertCircle className="w-4 h-4 text-amber-700" />
                     <span>Kitchen Ordering Paused</span>
                   </div>
-                ) : user ? (
+                ) : (
                   <button
                     onClick={handleCheckout}
                     disabled={isCheckingOut}
@@ -838,58 +918,17 @@ export default function CartDrawer({ shop }: CartDrawerProps = {}) {
                       </>
                     )}
                   </button>
-                ) : (
-                  <div className="bg-amber-50 border border-amber-200/80 rounded-2xl p-3.5 space-y-2.5">
-                    <div className="flex items-start gap-2">
-                      <div className="p-1 rounded-lg bg-amber-100 text-amber-800 shrink-0 mt-0.5">
-                        <AlertCircle className="w-3.5 h-3.5" />
-                      </div>
-                      <div>
-                        <h4 className="text-[11px] font-black text-amber-950 uppercase tracking-wide">
-                          Sign In Required to Order
-                        </h4>
-                        <p className="text-[10px] text-amber-800 font-medium leading-relaxed">
-                          Please sign in to complete payment and receive your counter token.
-                        </p>
-                      </div>
-                    </div>
-
-                    <div className="grid grid-cols-2 gap-2">
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setIsCartOpen(false);
-                          const redirectPath = typeof window !== 'undefined' ? window.location.pathname : '';
-                          router.push(`/login${redirectPath ? `?redirect=${encodeURIComponent(redirectPath)}` : ''}`);
-                        }}
-                        className="py-2 px-3 bg-emerald-700 hover:bg-emerald-800 text-white font-black text-xs rounded-xl shadow-xs transition flex items-center justify-center gap-1 cursor-pointer"
-                      >
-                        <span>Sign In to Pay</span>
-                        <ArrowRight className="w-3 h-3" />
-                      </button>
-
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setIsCartOpen(false);
-                          const redirectPath = typeof window !== 'undefined' ? window.location.pathname : '';
-                          router.push(`/register${redirectPath ? `?redirect=${encodeURIComponent(redirectPath)}` : ''}`);
-                        }}
-                        className="py-2 px-3 bg-white hover:bg-amber-100/60 text-amber-950 font-bold text-xs rounded-xl border border-amber-300 transition flex items-center justify-center cursor-pointer"
-                      >
-                        <span>Create Account</span>
-                      </button>
-                    </div>
-                  </div>
                 )}
               </div>
 
               <div className="flex items-center justify-center space-x-1 text-[10px] text-stone-500 font-medium">
                 <CheckCircle className="w-3 h-3 text-emerald-600" />
                 <span>
-                  {isPayOnlineRequired
+                  {selectedPaymentMode === 'ONLINE'
                     ? '100% Secure Razorpay Checkout • Token generated after payment'
-                    : 'Instant Token Issued • Pay at Counter / Table'}
+                    : effectiveOrderType === 'DINE_IN'
+                    ? 'Instant Token Issued • Pay after your meal at table or online'
+                    : 'Instant Token Issued • Pay in hand at counter pickup'}
                 </span>
               </div>
             </div>

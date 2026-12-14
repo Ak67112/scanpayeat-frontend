@@ -91,6 +91,10 @@ export default function OrderTrackingPage() {
 
   const handlePayBillNow = async () => {
     if (!order) return;
+    if (typeof window === 'undefined' || !(window as any).Razorpay) {
+      alert('Payment gateway is still loading. Please try again in a moment.');
+      return;
+    }
     setIsPayingBill(true);
     try {
       const bill = await publicApi.payBill(order.id);
@@ -270,8 +274,22 @@ export default function OrderTrackingPage() {
 
     socket.on('order_status_updated', handleStatusUpdate);
 
+    // 5s fallback polling in case Socket.io is unavailable in serverless environments
+    const pollInterval = setInterval(() => {
+      publicApi
+        .getOrder(orderId)
+        .then((res) => {
+          if (res?.order) {
+            setOrder(res.order);
+            setLastUpdated(new Date());
+          }
+        })
+        .catch(() => {});
+    }, 5000);
+
     return () => {
       socket.off('order_status_updated', handleStatusUpdate);
+      clearInterval(pollInterval);
     };
   }, [orderId]);
 
@@ -333,7 +351,7 @@ export default function OrderTrackingPage() {
             )}
             <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold bg-emerald-100 text-emerald-800 border border-emerald-200">
               <span className="w-2 h-2 rounded-full bg-emerald-500 animate-ping" />
-              Live Socket.io Connected
+              Live Sync Active
             </span>
           </div>
         </div>
@@ -370,12 +388,37 @@ export default function OrderTrackingPage() {
 
             {order.orderStatus === 'READY' && (
               <div className="mt-4 p-3.5 bg-white text-slate-900 rounded-2xl font-black text-sm flex items-center justify-center gap-2 shadow-xl animate-bounce">
-                <Bell className="w-5 h-5 text-amber-600 animate-wiggle" />
+                <Bell className="w-5 h-5 text-emerald-700 animate-wiggle" />
                 <span>YOUR FOOD IS READY! PLEASE COLLECT AT COUNTER</span>
               </div>
             )}
           </div>
         </div>
+
+        {/* Distinct CANCELLED / Unpaid PENDING Status Banners */}
+        {order.orderStatus === 'CANCELLED' && (
+          <div className="bg-rose-50 border border-rose-200 text-rose-900 rounded-2xl p-4 flex items-start gap-3 shadow-xs">
+            <AlertCircle className="w-5 h-5 text-rose-700 shrink-0 mt-0.5" />
+            <div>
+              <h4 className="font-black text-sm">Order Cancelled</h4>
+              <p className="text-xs text-rose-700 mt-0.5">
+                This order was cancelled. Any online payment will be refunded automatically if applicable.
+              </p>
+            </div>
+          </div>
+        )}
+
+        {order.orderStatus === 'PENDING' && order.paymentStatus !== 'PAID' && (
+          <div className="bg-amber-50 border border-amber-200 text-amber-950 rounded-2xl p-4 flex items-start gap-3 shadow-xs">
+            <Clock className="w-5 h-5 text-amber-700 shrink-0 mt-0.5" />
+            <div>
+              <h4 className="font-black text-sm">Awaiting Payment</h4>
+              <p className="text-xs text-amber-800 mt-0.5">
+                Complete your payment below to send this order to the kitchen.
+              </p>
+            </div>
+          </div>
+        )}
 
         {/* Minimal Share Food Story Row */}
         <div className="bg-white border border-stone-200 rounded-2xl p-4 flex items-center justify-between gap-3 shadow-xs">
@@ -455,14 +498,25 @@ export default function OrderTrackingPage() {
 
         {/* Order Items Breakdown Snapshot */}
         <div className="bg-white rounded-3xl p-6 sm:p-8 border border-slate-200 shadow-xs space-y-4">
-          <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
             <h3 className="font-extrabold text-slate-900 text-base flex items-center gap-2">
-              <Receipt className="w-4 h-4 text-amber-600" />
+              <Receipt className="w-4 h-4 text-emerald-700" />
               <span>Order Summary Snapshot</span>
             </h3>
-            <span className="text-xs font-bold text-emerald-700 bg-emerald-50 px-2.5 py-0.5 rounded-full border border-emerald-200">
-              Payment: {order.paymentStatus || 'PAID'}
-            </span>
+            <div className="flex items-center gap-2">
+              <span className="text-[11px] font-bold text-stone-700 bg-stone-100 px-2.5 py-0.5 rounded-full border border-stone-200">
+                {order.orderType === 'TAKEAWAY' ? 'Takeaway' : order.tableNumber ? `Dine-In • T#${order.tableNumber}` : 'Dine-In'}
+              </span>
+              <span
+                className={`text-xs font-bold px-2.5 py-0.5 rounded-full border ${
+                  order.paymentStatus === 'PAID'
+                    ? 'text-emerald-700 bg-emerald-50 border-emerald-200'
+                    : 'text-amber-800 bg-amber-50 border-amber-200'
+                }`}
+              >
+                {order.paymentStatus === 'PAID' ? 'PAID' : 'PAYMENT PENDING'}
+              </span>
+            </div>
           </div>
 
           <div className="divide-y divide-slate-100">

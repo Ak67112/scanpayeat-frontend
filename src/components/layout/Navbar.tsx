@@ -252,20 +252,22 @@ export default function Navbar() {
             )}
           </nav>
 
-          {/* Mobile Menu & Cart Button */}
+          {/* Mobile Menu & Cart Button (hide duplicate Cart icon when floating bottom bar is active) */}
           <div className="flex md:hidden items-center space-x-2">
-            <button
-              onClick={() => setIsCartOpen(true)}
-              className="relative p-2.5 text-stone-800 bg-stone-100 rounded-xl border border-[#E8DFC8]"
-              aria-label="Open Cart"
-            >
-              <ShoppingCart className="w-5 h-5 text-emerald-700" />
-              {totalItems > 0 && (
-                <span className="absolute -top-1 -right-1 bg-emerald-600 text-white text-[10px] font-bold rounded-full w-4 h-4 flex items-center justify-center">
-                  {totalItems}
-                </span>
-              )}
-            </button>
+            {!(shopSlug && totalItems > 0) && (
+              <button
+                onClick={() => setIsCartOpen(true)}
+                className="relative p-2.5 text-stone-800 bg-stone-100 rounded-xl border border-[#E8DFC8]"
+                aria-label="Open Cart"
+              >
+                <ShoppingCart className="w-5 h-5 text-emerald-700" />
+                {totalItems > 0 && (
+                  <span className="absolute -top-1 -right-1 bg-emerald-600 text-white text-[10px] font-bold rounded-full w-4 h-4 flex items-center justify-center">
+                    {totalItems}
+                  </span>
+                )}
+              </button>
+            )}
             <button
               onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
               className="p-2.5 text-stone-800 bg-stone-100 hover:bg-stone-200 rounded-xl border border-[#E8DFC8]"

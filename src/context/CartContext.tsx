@@ -96,7 +96,7 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
         'Your cart contains items from another shop. Clear your cart and start a new order at this shop?'
       );
       if (!confirmReplace) return;
-      saveCart([{ product, quantity: 1 }], targetShopId, targetShopSlug);
+      saveCart([{ product, quantity: 1 }], targetShopId, targetShopSlug, null, orderType);
       setIsCartOpen(true);
       return;
     }
@@ -136,7 +136,7 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
 
   const clearCart = () => {
-    saveCart([], null, null);
+    saveCart([], null, null, null, 'DINE_IN');
     setIsCartOpen(false);
   };
 

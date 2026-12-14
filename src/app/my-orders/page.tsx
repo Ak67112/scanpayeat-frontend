@@ -3,7 +3,7 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { useAuth } from '../../context/AuthContext';
 import { publicApi, customerApi } from '../../lib/api';
-import { Order } from '../../types';
+import { Order, TableBooking } from '../../types';
 import { useRouter } from 'next/navigation';
 import {
   ShoppingBag,
@@ -30,6 +30,9 @@ export default function MyOrdersPage() {
   const router = useRouter();
 
   const [orders, setOrders] = useState<Order[]>([]);
+  const [tableBookings, setTableBookings] = useState<(TableBooking & { shop?: any })[]>([]);
+  const [activeTab, setActiveTab] = useState<'ORDERS' | 'BOOKINGS'>('ORDERS');
+  const [cancellingBookingId, setCancellingBookingId] = useState<number | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [errorMessage, setErrorMessage] = useState('');
 
@@ -112,10 +115,13 @@ export default function MyOrdersPage() {
       return;
     }
 
-    publicApi
-      .getMyOrders()
-      .then((data) => {
-        setOrders(data.orders || []);
+    Promise.all([
+      publicApi.getMyOrders(),
+      customerApi.getTableBookings().catch(() => ({ bookings: [] })),
+    ])
+      .then(([ordersRes, bookingsRes]) => {
+        setOrders(ordersRes.orders || []);
+        setTableBookings((bookingsRes as any).bookings || []);
       })
       .catch((err) => {
         setErrorMessage(err.message || 'Unable to load orders');
@@ -334,12 +340,12 @@ export default function MyOrdersPage() {
                 </div>
                 {profileSuccessMsg && (
                   <p className="text-xs text-emerald-700 font-bold animate-in fade-in pt-1">
-                    ✓ {profileSuccessMsg}
+                    {profileSuccessMsg}
                   </p>
                 )}
                 {profileErrorMsg && (
                   <p className="text-xs text-rose-600 font-bold animate-in fade-in pt-1">
-                    ✕ {profileErrorMsg}
+                    {profileErrorMsg}
                   </p>
                 )}
               </div>
@@ -374,6 +380,108 @@ export default function MyOrdersPage() {
           </div>
         )}
 
+        {/* ================= ORDERS | TABLE BOOKINGS TABS ================= */}
+        <div className="inline-flex items-center bg-white border border-[#E8DFC8] p-1 rounded-2xl shadow-2xs gap-1">
+          <button
+            type="button"
+            onClick={() => setActiveTab('ORDERS')}
+            className={`px-4 py-2 rounded-xl text-xs font-extrabold transition cursor-pointer ${
+              activeTab === 'ORDERS'
+                ? 'bg-emerald-700 text-white shadow-xs'
+                : 'text-stone-600 hover:text-stone-900'
+            }`}
+          >
+            Orders ({orders.length})
+          </button>
+          <button
+            type="button"
+            onClick={() => setActiveTab('BOOKINGS')}
+            className={`px-4 py-2 rounded-xl text-xs font-extrabold transition cursor-pointer ${
+              activeTab === 'BOOKINGS'
+                ? 'bg-emerald-700 text-white shadow-xs'
+                : 'text-stone-600 hover:text-stone-900'
+            }`}
+          >
+            Table Bookings ({tableBookings.length})
+          </button>
+        </div>
+
+        {activeTab === 'BOOKINGS' ? (
+          <div className="space-y-4">
+            {tableBookings.length === 0 ? (
+              <div className="bg-white rounded-3xl p-10 text-center border border-[#E8DFC8] shadow-xs">
+                <CalendarRange className="w-10 h-10 text-stone-300 mx-auto mb-3" />
+                <h3 className="font-black text-stone-900 text-base">No Table Bookings Yet</h3>
+                <p className="text-xs text-stone-500 mt-1">
+                  Reserve a dining table at any partner hotel and manage it here.
+                </p>
+              </div>
+            ) : (
+              tableBookings.map((booking) => (
+                <div
+                  key={booking.id}
+                  className="bg-white rounded-3xl p-5 border border-[#E8DFC8] shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-4"
+                >
+                  <div className="space-y-1">
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <span className="font-black text-base text-stone-900 font-display">
+                        {booking.shop?.name || `Shop #${booking.shopId}`}
+                      </span>
+                      <span
+                        className={`text-[10px] font-black uppercase px-2.5 py-0.5 rounded-full border ${
+                          booking.status === 'CONFIRMED'
+                            ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                            : booking.status === 'CANCELLED'
+                            ? 'bg-rose-50 text-rose-700 border-rose-200'
+                            : 'bg-stone-100 text-stone-700 border-stone-200'
+                        }`}
+                      >
+                        {booking.status}
+                      </span>
+                    </div>
+                    <p className="text-xs text-stone-600 font-semibold">
+                      Table #{booking.tableNumber} • {booking.guests} Guests • {booking.bookingDate} at {booking.timeSlot}
+                    </p>
+                  </div>
+
+                  <div className="flex items-center gap-2 shrink-0">
+                    {booking.shop?.slug && (
+                      <a
+                        href={`/shop/${booking.shop.slug}`}
+                        className="px-3.5 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-extrabold transition"
+                      >
+                        Pre-Order Menu
+                      </a>
+                    )}
+                    {booking.status === 'CONFIRMED' && (
+                      <button
+                        type="button"
+                        disabled={cancellingBookingId === booking.id}
+                        onClick={async () => {
+                          setCancellingBookingId(booking.id);
+                          try {
+                            await customerApi.cancelTableBooking(booking.id);
+                            setTableBookings((prev) =>
+                              prev.map((b) => (b.id === booking.id ? { ...b, status: 'CANCELLED' } : b))
+                            );
+                          } catch (err: any) {
+                            alert(err.message || 'Could not cancel booking');
+                          } finally {
+                            setCancellingBookingId(null);
+                          }
+                        }}
+                        className="px-3.5 py-2 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-xs font-extrabold transition cursor-pointer disabled:opacity-50"
+                      >
+                        {cancellingBookingId === booking.id ? 'Cancelling...' : 'Cancel'}
+                      </button>
+                    )}
+                  </div>
+                </div>
+              ))
+            )}
+          </div>
+        ) : (
+          <>
         {/* ================= INTERACTIVE FILTERS BAR ================= */}
         {orders.length > 0 && (
           <div className="bg-white rounded-3xl p-5 border border-[#E8DFC8] shadow-xs space-y-4">
@@ -829,6 +937,8 @@ export default function MyOrdersPage() {
               </div>
             </div>
           </div>
+        )}
+          </>
         )}
       </div>
     </div>

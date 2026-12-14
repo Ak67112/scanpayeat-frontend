@@ -173,6 +173,8 @@ export default function AdminDashboard() {
   const [shopPhone, setShopPhone] = useState('');
   const [shopHasDining, setShopHasDining] = useState(false);
   const [shopTableCount, setShopTableCount] = useState<number | ''>('');
+  const [shopHasTakeaway, setShopHasTakeaway] = useState(true);
+  const [shopRequireOnlinePayment, setShopRequireOnlinePayment] = useState(true);
   const [shopIsOrderingEnabled, setShopIsOrderingEnabled] = useState(true);
   const [isSubmittingShop, setIsSubmittingShop] = useState(false);
 
@@ -188,6 +190,8 @@ export default function AdminDashboard() {
   const [editShopPhone, setEditShopPhone] = useState('');
   const [editShopHasDining, setEditShopHasDining] = useState(false);
   const [editShopTableCount, setEditShopTableCount] = useState<number | ''>('');
+  const [editShopHasTakeaway, setEditShopHasTakeaway] = useState(true);
+  const [editShopRequireOnlinePayment, setEditShopRequireOnlinePayment] = useState(true);
   const [editShopIsOrderingEnabled, setEditShopIsOrderingEnabled] = useState(true);
   const [isSubmittingEditShop, setIsSubmittingEditShop] = useState(false);
 
@@ -591,6 +595,8 @@ export default function AdminDashboard() {
         phone: shopPhone || undefined,
         hasDining: shopHasDining,
         tableCount: shopHasDining ? Number(shopTableCount) || 0 : 0,
+        hasTakeaway: shopHasTakeaway,
+        requireOnlinePayment: shopRequireOnlinePayment,
         isOrderingEnabled: shopIsOrderingEnabled,
       });
       setShops((prev) => [res.shop, ...prev]);
@@ -604,6 +610,8 @@ export default function AdminDashboard() {
       setShopPhone('');
       setShopHasDining(false);
       setShopTableCount('');
+      setShopHasTakeaway(true);
+      setShopRequireOnlinePayment(true);
       setShopIsOrderingEnabled(true);
       loadData(true);
       notifyAction('CREATE', 'Shop Outlet Registered!', 'New restaurant profile has been created', res.shop.name);
@@ -626,6 +634,8 @@ export default function AdminDashboard() {
     setEditShopPhone(shop.phone || '');
     setEditShopHasDining(Boolean(shop.hasDining));
     setEditShopTableCount(shop.tableCount || 0);
+    setEditShopHasTakeaway(shop.hasTakeaway !== false);
+    setEditShopRequireOnlinePayment(shop.requireOnlinePayment !== false);
     setEditShopIsOrderingEnabled(shop.isOrderingEnabled !== false);
     setShowEditShopModal(true);
   };
@@ -646,6 +656,8 @@ export default function AdminDashboard() {
         phone: editShopPhone || undefined,
         hasDining: editShopHasDining,
         tableCount: editShopHasDining ? Number(editShopTableCount) || 0 : 0,
+        hasTakeaway: editShopHasTakeaway,
+        requireOnlinePayment: editShopRequireOnlinePayment,
         isOrderingEnabled: editShopIsOrderingEnabled,
       });
       setShops((prev) =>
@@ -3581,7 +3593,33 @@ export default function AdminDashboard() {
                         : 'bg-rose-100 text-rose-800 border-rose-300'
                     }`}
                   >
-                    {shopIsOrderingEnabled ? '🟢 Orders ON' : '🔴 Orders OFF'}
+                    {shopIsOrderingEnabled ? 'Orders ON' : 'Orders OFF'}
+                  </button>
+                </div>
+
+                {/* Takeaway & Online Payment Toggles */}
+                <div className="pt-2 border-t border-slate-200 grid grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setShopHasTakeaway(!shopHasTakeaway)}
+                    className={`px-3 py-2 rounded-xl text-xs font-black transition cursor-pointer border ${
+                      shopHasTakeaway
+                        ? 'bg-emerald-100 text-emerald-800 border-emerald-300'
+                        : 'bg-slate-100 text-slate-600 border-slate-300'
+                    }`}
+                  >
+                    {shopHasTakeaway ? 'Takeaway ON' : 'Takeaway OFF'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setShopRequireOnlinePayment(!shopRequireOnlinePayment)}
+                    className={`px-3 py-2 rounded-xl text-xs font-black transition cursor-pointer border ${
+                      shopRequireOnlinePayment
+                        ? 'bg-amber-100 text-amber-900 border-amber-300'
+                        : 'bg-slate-100 text-slate-600 border-slate-300'
+                    }`}
+                  >
+                    {shopRequireOnlinePayment ? 'Pay Online ON' : 'Counter Pay ON'}
                   </button>
                 </div>
               </div>
@@ -3830,7 +3868,33 @@ export default function AdminDashboard() {
                         : 'bg-rose-100 text-rose-800 border-rose-300'
                     }`}
                   >
-                    {editShopIsOrderingEnabled ? '🟢 Orders ON' : '🔴 Orders OFF'}
+                    {editShopIsOrderingEnabled ? 'Orders ON' : 'Orders OFF'}
+                  </button>
+                </div>
+
+                {/* Takeaway & Online Payment Toggles */}
+                <div className="pt-2 border-t border-slate-200 grid grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setEditShopHasTakeaway(!editShopHasTakeaway)}
+                    className={`px-3 py-2 rounded-xl text-xs font-black transition cursor-pointer border ${
+                      editShopHasTakeaway
+                        ? 'bg-emerald-100 text-emerald-800 border-emerald-300'
+                        : 'bg-slate-100 text-slate-600 border-slate-300'
+                    }`}
+                  >
+                    {editShopHasTakeaway ? 'Takeaway ON' : 'Takeaway OFF'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setEditShopRequireOnlinePayment(!editShopRequireOnlinePayment)}
+                    className={`px-3 py-2 rounded-xl text-xs font-black transition cursor-pointer border ${
+                      editShopRequireOnlinePayment
+                        ? 'bg-amber-100 text-amber-900 border-amber-300'
+                        : 'bg-slate-100 text-slate-600 border-slate-300'
+                    }`}
+                  >
+                    {editShopRequireOnlinePayment ? 'Pay Online ON' : 'Counter Pay ON'}
                   </button>
                 </div>
               </div>

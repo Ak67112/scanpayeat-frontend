@@ -236,8 +236,8 @@ export default function ShopkeeperDashboard() {
     bannerUrl: '',
     description: '',
     ambienceImages: [],
-    hasDining: true,
-    tableCount: 6,
+    hasDining: false,
+    tableCount: 0,
     hasTakeaway: true,
     requireOnlinePayment: true,
     isOrderingEnabled: true,
@@ -654,8 +654,8 @@ export default function ShopkeeperDashboard() {
           bannerUrl: profileRes.shop.bannerUrl || '',
           description: profileRes.shop.description || '',
           ambienceImages: profileRes.shop.ambienceImages || [],
-          hasDining: profileRes.shop.hasDining !== undefined ? Boolean(profileRes.shop.hasDining) : true,
-          tableCount: profileRes.shop.tableCount !== undefined ? Number(profileRes.shop.tableCount) : 6,
+          hasDining: profileRes.shop.hasDining !== undefined ? Boolean(profileRes.shop.hasDining) : false,
+          tableCount: profileRes.shop.tableCount !== undefined ? Number(profileRes.shop.tableCount) : 0,
           hasTakeaway: profileRes.shop.hasTakeaway !== undefined ? Boolean(profileRes.shop.hasTakeaway) : true,
           requireOnlinePayment: profileRes.shop.requireOnlinePayment !== undefined ? Boolean(profileRes.shop.requireOnlinePayment) : true,
           isOrderingEnabled: profileRes.shop.isOrderingEnabled !== false,
@@ -1046,10 +1046,15 @@ export default function ShopkeeperDashboard() {
       }
 
       try {
-        const [ordersRes, statsRes] = await Promise.all([
+        const [ordersRes, statsRes, bookingsRes] = await Promise.all([
           shopkeeperApi.getOrders().catch(() => null),
           shopkeeperApi.getStats().catch(() => null),
+          shopkeeperApi.getTableBookings().catch(() => null),
         ]);
+
+        if (bookingsRes?.bookings) {
+          setTableBookings(bookingsRes.bookings);
+        }
 
         const incomingOrders = Array.isArray(ordersRes) ? ordersRes : (ordersRes?.orders || []);
 
@@ -2161,7 +2166,7 @@ export default function ShopkeeperDashboard() {
                   : 'bg-amber-500/20 text-amber-400'
               }`}
             >
-              {(shopProfile as any)?.tableCount || 6}
+              {(shopProfile as any)?.tableCount || 0}
             </span>
           </button>
         )}
@@ -2709,7 +2714,7 @@ export default function ShopkeeperDashboard() {
                   (user as any)?.shop?.slug ||
                   (user?.shopId === 25 ? 'noshtacafe' : user?.shopId ? `shop-${user.shopId}` : 'noshtacafe');
 
-                const tableCount = Math.max(1, Number(shopProfile.tableCount) || 6);
+                const tableCount = Math.max(0, Number(shopProfile.tableCount) || 0);
                 const activeDomain = 'https://www.hotelkada.com';
 
                 // Multi-Table Standees Print Sheet

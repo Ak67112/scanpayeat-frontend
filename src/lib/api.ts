@@ -667,6 +667,16 @@ export const shopkeeperApi = {
 
 // ================= CUSTOMER API =================
 export const customerApi = {
+  async getTableBookings() {
+    return apiFetch<{ bookings: TableBooking[] }>('/api/customer/table-bookings');
+  },
+
+  async cancelTableBooking(bookingId: number) {
+    return apiFetch<{ booking: TableBooking }>(`/api/customer/table-bookings/${bookingId}/cancel`, {
+      method: 'PATCH',
+    });
+  },
+
   async getProfile() {
     try {
       return await apiFetch<{ customer: any }>('/api/customer/profile');
@@ -753,6 +763,8 @@ export const adminApi = {
     phone?: string;
     hasDining?: boolean;
     tableCount?: number;
+    hasTakeaway?: boolean;
+    requireOnlinePayment?: boolean;
     isOrderingEnabled?: boolean;
   }) {
     return apiFetch<{ shop: Shop }>('/api/admin/shops', {
@@ -773,6 +785,8 @@ export const adminApi = {
       phone?: string;
       hasDining?: boolean;
       tableCount?: number;
+      hasTakeaway?: boolean;
+      requireOnlinePayment?: boolean;
       isOrderingEnabled?: boolean;
       isActive?: boolean;
     }

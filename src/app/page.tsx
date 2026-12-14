@@ -85,7 +85,7 @@ export default function HomePage() {
 
   const filteredShops = useMemo(() => {
     return shops.filter((shop) => {
-      if (activeFilter === 'DINING' && !shop.hasDining) return false;
+      if (activeFilter === 'DINING' && !(shop.hasDining && (shop.tableCount || 0) > 0)) return false;
       if (activeFilter === 'PICKUP' && shop.hasTakeaway === false) return false;
 
       if (searchQuery.trim()) {
@@ -103,11 +103,7 @@ export default function HomePage() {
   }, [shops, activeFilter, searchQuery]);
 
   const handleHotelClick = (shop: Shop) => {
-    if (shop.hasDining) {
-      setSelectedShopForIntent(shop);
-    } else {
-      router.push(`/shop/${shop.slug}?mode=pickup`);
-    }
+    router.push(`/shop/${shop.slug}`);
   };
 
   const scrollToHotels = (filter: 'ALL' | 'DINING' | 'PICKUP') => {
@@ -399,7 +395,7 @@ export default function HomePage() {
                     <div className="absolute inset-0 bg-gradient-to-t from-black/70 via-black/15 to-transparent" />
 
                     <div className="absolute top-3 left-3 flex flex-wrap gap-1.5">
-                      {shop.hasDining && (
+                      {shop.hasDining && (shop.tableCount || 0) > 0 && (
                         <span className="bg-emerald-600/95 backdrop-blur-xs text-white text-[10px] font-extrabold uppercase tracking-wider px-2.5 py-1 rounded-full flex items-center gap-1 shadow-xs">
                           <Calendar className="w-3 h-3" />
                           <span>Table Booking</span>
@@ -457,12 +453,30 @@ export default function HomePage() {
                       </p>
                     )}
 
-                    <div className="pt-2.5 border-t border-stone-100 flex items-center justify-between text-xs font-bold">
-                      <span className="text-stone-600">
-                        {shop.hasDining ? 'Dine-In & Pickup' : 'Pre-Order Pickup'}
-                      </span>
-                      <span className="text-emerald-700 inline-flex items-center gap-1 group-hover:translate-x-0.5 transition-transform">
-                        <span>Order Now</span>
+                    <div className="pt-2.5 border-t border-stone-100 flex items-center justify-between text-xs font-bold gap-2">
+                      {shop.hasDining && (shop.tableCount || 0) > 0 ? (
+                        <span
+                          role="button"
+                          tabIndex={0}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            router.push(`/shop/${shop.slug}?mode=book-table`);
+                          }}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter') {
+                              e.stopPropagation();
+                              router.push(`/shop/${shop.slug}?mode=book-table`);
+                            }
+                          }}
+                          className="px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-200 hover:bg-emerald-100 text-[11px] font-extrabold transition"
+                        >
+                          Book Table
+                        </span>
+                      ) : (
+                        <span className="text-stone-600">Pre-Order Pickup</span>
+                      )}
+                      <span className="text-emerald-700 inline-flex items-center gap-1 group-hover:translate-x-0.5 transition-transform ml-auto">
+                        <span>View Menu</span>
                         <ChevronRight className="w-4 h-4" />
                       </span>
                     </div>

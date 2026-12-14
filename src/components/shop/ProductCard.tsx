@@ -29,16 +29,33 @@ export default function ProductCard({
   const { addToCart, updateQuantity, getItemQuantity } = useCart();
   const quantity = getItemQuantity(product.id);
   const optimizedSrc = optimizeFoodImageUrl(product.imageUrl);
+  const isNonVeg = (() => {
+    const text = `${product.name} ${product.description || ''}`.toLowerCase();
+    if (/\bpure veg\b|\bveg\b/.test(text) && !/\bnon[- ]?veg\b/.test(text)) return false;
+    return /\b(chicken|mutton|egg|fish|prawn|prawns|beef|pork|crab|lamb|duck|bacon|pepperoni|keema|non[- ]?veg)\b/.test(text);
+  })();
 
   return (
     <div className="bg-white rounded-2xl border border-stone-200/80 p-4 flex items-start justify-between gap-4 hover:shadow-md transition-shadow">
       {/* Left: Dish Info */}
       <div className="flex-1 min-w-0 py-0.5">
-        {/* Fresh / Veg-style indicator */}
+        {/* Authentic Veg (green dot) vs Non-Veg (red triangle) indicator */}
         <div className="flex items-center gap-2 mb-1.5">
-          <span className="w-4 h-4 rounded-sm border-2 border-emerald-600 flex items-center justify-center shrink-0">
-            <span className="w-2 h-2 rounded-full bg-emerald-600" />
-          </span>
+          {isNonVeg ? (
+            <span
+              className="w-4 h-4 rounded-sm border-2 border-rose-700 flex items-center justify-center shrink-0"
+              title="Non-Veg"
+            >
+              <span className="w-0 h-0 border-l-[4px] border-l-transparent border-r-[4px] border-r-transparent border-b-[7px] border-b-rose-700" />
+            </span>
+          ) : (
+            <span
+              className="w-4 h-4 rounded-sm border-2 border-emerald-600 flex items-center justify-center shrink-0"
+              title="Veg"
+            >
+              <span className="w-2 h-2 rounded-full bg-emerald-600" />
+            </span>
+          )}
           {!product.isAvailable && (
             <span className="text-[10px] font-extrabold uppercase tracking-wider text-red-600 bg-red-50 px-2 py-0.5 rounded-full">
               Sold Out

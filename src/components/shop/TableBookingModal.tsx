@@ -35,12 +35,35 @@ const TIME_SLOTS = [
   '09:30 PM',
 ];
 
+function formatDateOffset(offsetDays: number): { value: string; label: string } {
+  const d = new Date();
+  d.setDate(d.getDate() + offsetDays);
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  const value = `${y}-${m}-${day}`;
+  if (offsetDays === 0) return { value, label: 'Today' };
+  if (offsetDays === 1) return { value, label: 'Tomorrow' };
+  const label = d.toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric' });
+  return { value, label };
+}
+
 function getTodayDateString(): string {
-  const now = new Date();
-  const y = now.getFullYear();
-  const m = String(now.getMonth() + 1).padStart(2, '0');
-  const d = String(now.getDate()).padStart(2, '0');
-  return `${y}-${m}-${d}`;
+  return formatDateOffset(0).value;
+}
+
+function isSlotInPast(slot: string, dateStr: string): boolean {
+  if (dateStr !== getTodayDateString()) return false;
+  const match = slot.match(/^(\d{1,2}):(\d{2})\s*(AM|PM)$/i);
+  if (!match) return false;
+  let hours = parseInt(match[1], 10);
+  const mins = parseInt(match[2], 10);
+  const ampm = match[3].toUpperCase();
+  if (ampm === 'PM' && hours !== 12) hours += 12;
+  if (ampm === 'AM' && hours === 12) hours = 0;
+  const slotTime = new Date();
+  slotTime.setHours(hours, mins, 0, 0);
+  return slotTime.getTime() <= Date.now();
 }
 
 export default function TableBookingModal({
@@ -107,9 +130,18 @@ export default function TableBookingModal({
     };
   }, [isOpen, shop.slug, shop.hasDining, bookingDate, timeSlot]);
 
+  const dateChips = Array.from({ length: 6 }, (_, i) => formatDateOffset(i));
+  const visibleSlots = TIME_SLOTS.filter((slot) => !isSlotInPast(slot, bookingDate));
+
+  useEffect(() => {
+    if (visibleSlots.length > 0 && !visibleSlots.includes(timeSlot)) {
+      setTimeSlot(visibleSlots[0]);
+    }
+  }, [bookingDate, visibleSlots, timeSlot]);
+
   if (!isOpen || !shop.hasDining) return null;
 
-  const availableCount = tables.filter((t) => t.status === 'AVAILABLE').length;
+  const availableCount = tables.filter((t) => t.status === 'AVAILABLE' && t.seats >= guests).length;
   const bookedCount = tables.filter((t) => t.status !== 'AVAILABLE').length;
 
   const handleConfirmBooking = async (e: React.FormEvent) => {
@@ -148,22 +180,22 @@ export default function TableBookingModal({
     <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-950/75 backdrop-blur-xs">
       <div className="bg-white rounded-3xl w-full max-w-2xl shadow-2xl border border-[#E8DFC8] max-h-[92vh] flex flex-col overflow-hidden animate-in zoom-in-95 duration-200">
         {/* Top Header */}
-        <div className="p-5 sm:p-6 bg-gradient-to-r from-red-800 via-red-700 to-amber-700 text-white flex items-center justify-between shrink-0">
+        <div className="p-5 sm:p-6 bg-gradient-to-r from-emerald-900 via-emerald-800 to-emerald-950 text-white flex items-center justify-between shrink-0">
           <div className="flex items-center gap-3">
             <div className="w-10 h-10 rounded-2xl bg-white/15 backdrop-blur-xs flex items-center justify-center border border-white/25">
-              <Utensils className="w-5 h-5 text-amber-200" />
+              <Utensils className="w-5 h-5 text-emerald-200" />
             </div>
             <div>
               <div className="flex items-center gap-2">
                 <h2 className="text-base sm:text-lg font-black font-display tracking-tight">
-                  Book Dining Table
+                  Reserve Table
                 </h2>
-                <span className="text-[10px] font-black uppercase px-2 py-0.5 rounded-full bg-white/20 text-amber-100 border border-white/30">
-                  Live Seat Preview
+                <span className="text-[10px] font-black uppercase px-2 py-0.5 rounded-full bg-white/15 text-emerald-100 border border-white/25">
+                  Live Map
                 </span>
               </div>
-              <p className="text-xs text-red-100 mt-0.5">
-                {shop.name} • Pick your preferred table like movie seat booking
+              <p className="text-xs text-emerald-100/90 mt-0.5">
+                {shop.name} • Pick your preferred table
               </p>
             </div>
           </div>
@@ -227,62 +259,85 @@ export default function TableBookingModal({
             </div>
           ) : (
             <form onSubmit={handleConfirmBooking} className="space-y-5">
-              {/* Date & Time Slot Selector */}
-              <div className="bg-white rounded-2xl p-4 border border-[#E8DFC8] space-y-3 shadow-2xs">
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  <div>
-                    <label className="flex items-center gap-1.5 text-[11px] font-black text-stone-700 uppercase tracking-wider mb-1.5">
-                      <Calendar className="w-3.5 h-3.5 text-red-700" />
-                      <span>Dining Date</span>
-                    </label>
-                    <input
-                      type="date"
-                      min={getTodayDateString()}
-                      value={bookingDate}
-                      onChange={(e) => setBookingDate(e.target.value)}
-                      className="w-full text-xs px-3.5 py-2 bg-[#FAF7F2] border border-[#E8DFC8] rounded-xl font-bold text-slate-900 focus:outline-hidden focus:ring-2 focus:ring-red-700"
-                    />
-                  </div>
-                  <div>
-                    <label className="flex items-center gap-1.5 text-[11px] font-black text-stone-700 uppercase tracking-wider mb-1.5">
-                      <Users className="w-3.5 h-3.5 text-red-700" />
-                      <span>Number of Guests</span>
-                    </label>
-                    <select
-                      value={guests}
-                      onChange={(e) => setGuests(Number(e.target.value))}
-                      className="w-full text-xs px-3.5 py-2 bg-[#FAF7F2] border border-[#E8DFC8] rounded-xl font-bold text-slate-900 focus:outline-hidden focus:ring-2 focus:ring-red-700"
-                    >
-                      {[1, 2, 3, 4, 5, 6, 8, 10].map((g) => (
-                        <option key={g} value={g}>
-                          {g} {g === 1 ? 'Guest' : 'Guests'}
-                        </option>
-                      ))}
-                    </select>
+              {/* Date Chips & Guest Count */}
+              <div className="bg-white rounded-2xl p-4 border border-[#E8DFC8] space-y-3.5 shadow-2xs">
+                <div>
+                  <label className="flex items-center gap-1.5 text-[11px] font-black text-stone-700 uppercase tracking-wider mb-2">
+                    <Calendar className="w-3.5 h-3.5 text-emerald-700" />
+                    <span>Dining Date</span>
+                  </label>
+                  <div className="flex gap-2 overflow-x-auto pb-1 scrollbar-none">
+                    {dateChips.map((chip) => (
+                      <button
+                        key={chip.value}
+                        type="button"
+                        onClick={() => setBookingDate(chip.value)}
+                        className={`px-3.5 py-2 rounded-xl text-xs font-extrabold whitespace-nowrap border transition cursor-pointer ${
+                          bookingDate === chip.value
+                            ? 'bg-emerald-700 text-white border-emerald-700 shadow-xs'
+                            : 'bg-[#FAF7F2] text-stone-700 border-[#E8DFC8] hover:border-emerald-400'
+                        }`}
+                      >
+                        {chip.label}
+                      </button>
+                    ))}
                   </div>
                 </div>
 
                 <div>
                   <label className="flex items-center gap-1.5 text-[11px] font-black text-stone-700 uppercase tracking-wider mb-2">
-                    <Clock className="w-3.5 h-3.5 text-red-700" />
-                    <span>Select Arrival Slot</span>
+                    <Users className="w-3.5 h-3.5 text-emerald-700" />
+                    <span>Party Size</span>
                   </label>
                   <div className="flex flex-wrap gap-2">
-                    {TIME_SLOTS.map((slot) => (
+                    {[
+                      { label: '2 Guests', value: 2 },
+                      { label: '4 Guests', value: 4 },
+                      { label: '6 Guests', value: 6 },
+                    ].map((opt) => (
                       <button
-                        key={slot}
+                        key={opt.value}
                         type="button"
-                        onClick={() => setTimeSlot(slot)}
-                        className={`px-3 py-1.5 rounded-xl text-xs font-bold border transition cursor-pointer ${
-                          timeSlot === slot
-                            ? 'bg-red-700 text-white border-red-700 shadow-xs'
-                            : 'bg-white text-stone-700 border-[#E8DFC8] hover:border-red-400'
+                        onClick={() => setGuests(opt.value)}
+                        className={`px-3.5 py-1.5 rounded-xl text-xs font-extrabold border transition cursor-pointer ${
+                          guests === opt.value
+                            ? 'bg-stone-900 text-white border-stone-900 shadow-xs'
+                            : 'bg-[#FAF7F2] text-stone-700 border-[#E8DFC8] hover:border-emerald-400'
                         }`}
                       >
-                        {slot}
+                        {opt.label}
                       </button>
                     ))}
                   </div>
+                </div>
+
+                <div>
+                  <label className="flex items-center gap-1.5 text-[11px] font-black text-stone-700 uppercase tracking-wider mb-2">
+                    <Clock className="w-3.5 h-3.5 text-emerald-700" />
+                    <span>Select Arrival Slot</span>
+                  </label>
+                  {visibleSlots.length === 0 ? (
+                    <p className="text-xs font-semibold text-amber-800 bg-amber-50 border border-amber-200 px-3 py-2 rounded-xl">
+                      All slots for today have passed. Please pick Tomorrow above.
+                    </p>
+                  ) : (
+                    <div className="flex flex-wrap gap-2">
+                      {visibleSlots.map((slot) => (
+                        <button
+                          key={slot}
+                          type="button"
+                          onClick={() => setTimeSlot(slot)}
+                          className={`px-3 py-1.5 rounded-xl text-xs font-bold border transition cursor-pointer ${
+                            timeSlot === slot
+                              ? 'bg-emerald-700 text-white border-emerald-700 shadow-xs'
+                              : 'bg-white text-stone-700 border-[#E8DFC8] hover:border-emerald-400'
+                          }`}
+                        >
+                          {slot}
+                        </button>
+                      ))}
+                    </div>
+                  )}
                 </div>
               </div>
 
@@ -326,48 +381,68 @@ export default function TableBookingModal({
 
                 {isLoadingTables ? (
                   <div className="py-10 flex flex-col items-center justify-center text-stone-500 gap-2">
-                    <Loader2 className="w-6 h-6 animate-spin text-red-700" />
+                    <Loader2 className="w-6 h-6 animate-spin text-emerald-700" />
                     <span className="text-xs font-bold">Checking live table availability...</span>
                   </div>
                 ) : (
-                  <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-5 gap-3 pt-1">
-                    {tables.map((tbl) => {
-                      const isAvailable = tbl.status === 'AVAILABLE';
-                      const isSelected = selectedTable === tbl.tableNumber;
-
+                  <div className="space-y-4 pt-1">
+                    {[
+                      { title: '2-Seaters', seats: 2 },
+                      { title: '4-Seaters', seats: 4 },
+                      { title: 'Family 6+', seats: 6 },
+                    ].map((group) => {
+                      const groupTables = tables.filter((t) => t.seats === group.seats);
+                      if (groupTables.length === 0) return null;
                       return (
-                        <button
-                          key={tbl.tableNumber}
-                          type="button"
-                          disabled={!isAvailable}
-                          onClick={() => setSelectedTable(tbl.tableNumber)}
-                          className={`relative p-3 rounded-2xl border-2 flex flex-col items-center justify-center gap-1 transition-all ${
-                            isSelected
-                              ? 'bg-amber-500 text-white border-amber-700 shadow-lg scale-105 cursor-pointer'
-                              : isAvailable
-                              ? 'bg-emerald-50/70 hover:bg-emerald-100 text-emerald-950 border-emerald-400 hover:border-emerald-600 cursor-pointer'
-                              : 'bg-stone-100 text-stone-400 border-stone-300 cursor-not-allowed opacity-70'
-                          }`}
-                        >
-                          {/* Top decorative chairs */}
-                          <div className="flex gap-1.5">
-                            <span className={`w-3 h-1 rounded-full ${isSelected ? 'bg-amber-200' : isAvailable ? 'bg-emerald-400' : 'bg-stone-300'}`} />
-                            <span className={`w-3 h-1 rounded-full ${isSelected ? 'bg-amber-200' : isAvailable ? 'bg-emerald-400' : 'bg-stone-300'}`} />
+                        <div key={group.title} className="space-y-2">
+                          <div className="text-[10px] font-black uppercase tracking-wider text-stone-500">
+                            {group.title}
                           </div>
+                          <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-5 gap-2.5">
+                            {groupTables.map((tbl) => {
+                              const fitsGroup = tbl.seats >= guests;
+                              const isAvailable = tbl.status === 'AVAILABLE' && fitsGroup;
+                              const isSelected = selectedTable === tbl.tableNumber;
 
-                          <span className="font-display font-black text-base leading-none mt-0.5">
-                            {tbl.label}
-                          </span>
-                          <span className={`text-[9px] font-bold uppercase ${isSelected ? 'text-amber-100' : isAvailable ? 'text-emerald-700' : 'text-stone-400'}`}>
-                            {isSelected ? 'Selected' : isAvailable ? `${tbl.seats} Seats` : tbl.status}
-                          </span>
-
-                          {/* Bottom decorative chairs */}
-                          <div className="flex gap-1.5 mt-0.5">
-                            <span className={`w-3 h-1 rounded-full ${isSelected ? 'bg-amber-200' : isAvailable ? 'bg-emerald-400' : 'bg-stone-300'}`} />
-                            <span className={`w-3 h-1 rounded-full ${isSelected ? 'bg-amber-200' : isAvailable ? 'bg-emerald-400' : 'bg-stone-300'}`} />
+                              return (
+                                <button
+                                  key={tbl.tableNumber}
+                                  type="button"
+                                  disabled={!isAvailable}
+                                  onClick={() => setSelectedTable(tbl.tableNumber)}
+                                  className={`relative p-3 rounded-2xl border-2 flex flex-col items-center justify-center gap-1 transition-all ${
+                                    isSelected
+                                      ? 'bg-emerald-700 text-white border-emerald-900 shadow-lg scale-105 cursor-pointer'
+                                      : isAvailable
+                                      ? 'bg-emerald-50/70 hover:bg-emerald-100 text-emerald-950 border-emerald-400 hover:border-emerald-600 cursor-pointer'
+                                      : 'bg-stone-100 text-stone-400 border-stone-200 cursor-not-allowed opacity-65'
+                                  }`}
+                                >
+                                  <span className="font-display font-black text-base leading-none">
+                                    {tbl.label}
+                                  </span>
+                                  <span
+                                    className={`text-[9px] font-bold uppercase ${
+                                      isSelected
+                                        ? 'text-emerald-100'
+                                        : isAvailable
+                                        ? 'text-emerald-700'
+                                        : 'text-stone-400'
+                                    }`}
+                                  >
+                                    {isSelected
+                                      ? 'Selected'
+                                      : tbl.status !== 'AVAILABLE'
+                                      ? tbl.status
+                                      : !fitsGroup
+                                      ? 'Too Small'
+                                      : `${tbl.seats} Seats`}
+                                  </span>
+                                </button>
+                              );
+                            })}
                           </div>
-                        </button>
+                        </div>
                       );
                     })}
                   </div>
@@ -387,7 +462,7 @@ export default function TableBookingModal({
                       value={customerName}
                       onChange={(e) => setCustomerName(e.target.value)}
                       placeholder="Your name"
-                      className="w-full text-xs px-3.5 py-2.5 bg-[#FAF7F2] border border-[#E8DFC8] rounded-xl text-slate-900 font-medium focus:outline-hidden focus:ring-2 focus:ring-red-700"
+                      className="w-full text-xs px-3.5 py-2.5 bg-[#FAF7F2] border border-[#E8DFC8] rounded-xl text-slate-900 font-medium focus:outline-hidden focus:ring-2 focus:ring-emerald-700"
                     />
                   </div>
                   <div>
@@ -400,7 +475,7 @@ export default function TableBookingModal({
                       value={customerPhone}
                       onChange={(e) => setCustomerPhone(e.target.value)}
                       placeholder="10-digit mobile number"
-                      className="w-full text-xs px-3.5 py-2.5 bg-[#FAF7F2] border border-[#E8DFC8] rounded-xl text-slate-900 font-medium focus:outline-hidden focus:ring-2 focus:ring-red-700"
+                      className="w-full text-xs px-3.5 py-2.5 bg-[#FAF7F2] border border-[#E8DFC8] rounded-xl text-slate-900 font-medium focus:outline-hidden focus:ring-2 focus:ring-emerald-700"
                     />
                   </div>
                 </div>
@@ -409,7 +484,7 @@ export default function TableBookingModal({
                   value={notes}
                   onChange={(e) => setNotes(e.target.value)}
                   placeholder="Optional celebration or seating request (e.g. Birthday table, window corner)"
-                  className="w-full text-xs px-3.5 py-2 bg-[#FAF7F2] border border-[#E8DFC8] rounded-xl text-slate-900 focus:outline-hidden focus:ring-2 focus:ring-red-700"
+                  className="w-full text-xs px-3.5 py-2 bg-[#FAF7F2] border border-[#E8DFC8] rounded-xl text-slate-900 focus:outline-hidden focus:ring-2 focus:ring-emerald-700"
                 />
               </div>
 
@@ -423,7 +498,7 @@ export default function TableBookingModal({
               <button
                 type="submit"
                 disabled={isSubmitting || !selectedTable}
-                className="w-full py-3.5 bg-gradient-to-r from-red-700 to-amber-700 hover:from-red-800 hover:to-amber-800 text-white font-display font-black text-xs sm:text-sm uppercase tracking-wider rounded-2xl shadow-lg transition flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
+                className="w-full py-3.5 bg-emerald-700 hover:bg-emerald-800 text-white font-display font-black text-xs sm:text-sm uppercase tracking-wider rounded-2xl shadow-lg transition flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
               >
                 {isSubmitting ? (
                   <>

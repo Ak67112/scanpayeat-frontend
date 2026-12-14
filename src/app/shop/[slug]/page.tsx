@@ -223,15 +223,6 @@ export default function ShopMenuPage() {
           setOrderType('TAKEAWAY');
         } else if (data.shop.hasDining && data.shop.hasTakeaway === false) {
           setOrderType('DINE_IN');
-        } else if (
-          data.shop.hasDining &&
-          data.shop.hasTakeaway !== false &&
-          !activeToken &&
-          !entryMode &&
-          !hasPromptedMode
-        ) {
-          setShowModeChoiceModal(true);
-          setHasPromptedMode(true);
         }
       }
     };
