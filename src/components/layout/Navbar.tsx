@@ -120,27 +120,31 @@ export default function Navbar() {
 
           {/* Customer-First Desktop Nav Links */}
           <nav className="hidden md:flex items-center space-x-6">
-            <a
-              href="/#how-it-works"
-              className="text-xs font-bold uppercase tracking-wider text-stone-700 hover:text-emerald-700 transition"
-            >
-              How It Works
-            </a>
+            {!shopSlug && (
+              <>
+                <a
+                  href="/#how-it-works"
+                  className="text-xs font-bold uppercase tracking-wider text-stone-700 hover:text-emerald-700 transition"
+                >
+                  How It Works
+                </a>
 
-            <a
-              href="/#famous-hotels"
-              className="text-xs font-bold uppercase tracking-wider text-stone-700 hover:text-emerald-700 transition"
-            >
-              Famous Hotels
-            </a>
+                <a
+                  href="/#hotels-list"
+                  className="text-xs font-bold uppercase tracking-wider text-stone-700 hover:text-emerald-700 transition"
+                >
+                  Hotels
+                </a>
 
-            <a
-              href="/#offers-rewards"
-              className="text-xs font-bold uppercase tracking-wider text-stone-700 hover:text-emerald-700 transition flex items-center gap-1.5"
-            >
-              <Sparkles className="w-3.5 h-3.5 text-amber-500" />
-              <span>Offers & Deals</span>
-            </a>
+                <a
+                  href="/#offers-rewards"
+                  className="text-xs font-bold uppercase tracking-wider text-stone-700 hover:text-emerald-700 transition flex items-center gap-1.5"
+                >
+                  <Sparkles className="w-3.5 h-3.5 text-amber-500" />
+                  <span>Offers &amp; Deals</span>
+                </a>
+              </>
+            )}
 
             <a
               href="/my-orders"

@@ -182,8 +182,6 @@ export default function CartDrawer({ shop }: CartDrawerProps = {}) {
   const sgstAmount = isGstActive ? Math.round(discountedSubtotal * (sgstRate / 100) * 100) / 100 : 0;
   const finalPayable = Math.round((discountedSubtotal + cgstAmount + sgstAmount) * 100) / 100;
 
-  if (!isCartOpen && !confirmedOrder) return null;
-
   const isPayOnlineRequired = activeShop?.requireOnlinePayment !== false;
   const effectiveOrderType: 'DINE_IN' | 'TAKEAWAY' =
     activeShop?.hasDining === false && activeShop?.hasTakeaway !== false
@@ -199,6 +197,8 @@ export default function CartDrawer({ shop }: CartDrawerProps = {}) {
       setSelectedPaymentMode(activeShop?.requireOnlinePayment === false ? 'COUNTER' : 'ONLINE');
     }
   }, [effectiveOrderType, activeShop?.requireOnlinePayment]);
+
+  if (!isCartOpen && !confirmedOrder) return null;
 
   const handleCheckout = async () => {
     if (!shopId || items.length === 0) return;

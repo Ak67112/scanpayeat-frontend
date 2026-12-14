@@ -325,7 +325,7 @@ export default function ShopMenuPage() {
   const ambienceList = shop.ambienceImages || [];
 
   return (
-    <div className="bg-[#FAF7F2] min-h-screen pb-32 overflow-x-hidden w-full max-w-full text-[#18181B]">
+    <div className="bg-[#FAF7F2] min-h-screen pb-32 overflow-x-clip w-full max-w-full text-[#18181B]">
       <CartDrawer shop={shop} />
 
       {/* Minimal Borderless Outlet Strip (No boxy card — Logo & Name are in the Sticky Header) */}
@@ -437,8 +437,8 @@ export default function ShopMenuPage() {
         )}
       </div>
 
-      {/* Clean Swiggy-Style Search Bar */}
-      <div className="sticky top-16 sm:top-20 z-30 bg-[#FAF7F2]/95 backdrop-blur-md border-b border-[#E8DFC8] py-3">
+      {/* Clean Swiggy-Style Search Bar (Scrolls naturally without clipping category images) */}
+      <div className="bg-[#FAF7F2] pt-3 pb-1">
         <div className="max-w-6xl mx-auto px-4 sm:px-6 flex items-center justify-between gap-3">
           <div className="relative w-full">
             <Search className="w-4 h-4 text-stone-400 absolute left-4 top-1/2 -translate-y-1/2" />
@@ -464,9 +464,9 @@ export default function ShopMenuPage() {
 
       {/* Popeyes / Toing-Style Visual Category Strip + Top Picks Grid */}
       {!searchQuery.trim() && categories.length > 0 && products.length > 0 && (
-        <div className="max-w-6xl mx-auto px-4 sm:px-6 pt-5 space-y-6">
-          {/* Visual Category Strip with "FROM ₹X" Badges */}
-          <div className="flex items-stretch gap-3 overflow-x-auto pb-2 scrollbar-none">
+        <div className="max-w-6xl mx-auto px-4 sm:px-6 pt-4 space-y-6">
+          {/* Borderless Visual Category Strip with Overlapping "FROM ₹X" Pill */}
+          <div className="flex items-start gap-4 overflow-x-auto py-2 -mx-4 px-4 sm:mx-0 sm:px-0 scrollbar-none">
             {categories.map((cat) => {
               const catItems = products.filter((p) => p.categoryId === cat.id);
               if (catItems.length === 0) return null;
@@ -482,28 +482,30 @@ export default function ShopMenuPage() {
                     const el = document.getElementById(`cat-section-${cat.id}`);
                     if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
                   }}
-                  className="shrink-0 w-24 sm:w-28 bg-white rounded-2xl border border-[#E8DFC8] p-2 flex flex-col items-center text-center shadow-2xs hover:shadow-md hover:border-emerald-400 transition cursor-pointer group"
+                  className="shrink-0 w-20 sm:w-24 flex flex-col items-center text-center cursor-pointer group"
                 >
-                  <span className="text-[11px] font-extrabold text-stone-800 line-clamp-1 mb-1.5">
-                    {cat.name}
-                  </span>
-                  <div className="w-16 h-16 sm:w-18 sm:h-18 rounded-xl overflow-hidden bg-stone-100">
-                    <img
-                      src={thumb}
-                      alt={cat.name}
-                      loading="lazy"
-                      className="w-full h-full object-cover group-hover:scale-105 transition-transform"
-                    />
+                  <div className="relative flex flex-col items-center">
+                    <div className="w-20 h-20 rounded-2xl overflow-hidden bg-white shadow-sm ring-1 ring-black/5">
+                      <img
+                        src={thumb}
+                        alt={cat.name}
+                        loading="lazy"
+                        className="w-full h-full object-cover object-center group-hover:scale-105 transition-transform duration-300"
+                      />
+                    </div>
+                    <span className="-mt-2.5 relative z-10 bg-emerald-700 text-white text-[9px] font-black uppercase tracking-wider px-2 py-0.5 rounded-full shadow-xs border border-white">
+                      FROM ₹{minPrice.toFixed(0)}
+                    </span>
                   </div>
-                  <span className="mt-1.5 bg-emerald-700 text-white text-[9px] font-black uppercase tracking-wider px-2 py-0.5 rounded-full">
-                    FROM ₹{minPrice.toFixed(0)}
+                  <span className="mt-1.5 text-[11px] font-bold text-stone-800 line-clamp-2 leading-tight px-0.5">
+                    {cat.name}
                   </span>
                 </button>
               );
             })}
           </div>
 
-          {/* 3-Column Visual Quick Picks (like "Meals under ₹99" / Popeyes Picks) */}
+          {/* Borderless 3-Column Visual Quick Picks */}
           <div>
             <div className="flex items-center justify-between mb-3">
               <h2 className="text-base sm:text-lg font-black text-stone-900 font-display flex items-center gap-1.5">
@@ -513,16 +515,13 @@ export default function ShopMenuPage() {
               <span className="text-xs font-bold text-emerald-700">Tap + to add</span>
             </div>
 
-            <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-6 gap-3">
+            <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-6 gap-x-3 gap-y-5">
               {products.slice(0, 6).map((prod) => {
                 const qty = getItemQuantity(prod.id);
                 const canOrder = shop.isQrActive !== false && shop.isOrderingEnabled !== false && prod.isAvailable;
                 return (
-                  <div
-                    key={prod.id}
-                    className="bg-white rounded-2xl border border-[#E8DFC8] p-2 flex flex-col justify-between shadow-2xs"
-                  >
-                    <div className="relative aspect-square w-full rounded-xl overflow-hidden bg-stone-100">
+                  <div key={prod.id} className="flex flex-col">
+                    <div className="relative aspect-square w-full rounded-2xl overflow-hidden bg-white shadow-sm ring-1 ring-black/5">
                       <img
                         src={
                           prod.imageUrl ||
@@ -535,7 +534,7 @@ export default function ShopMenuPage() {
                       {canOrder && (
                         <div className="absolute bottom-1.5 right-1.5">
                           {qty > 0 ? (
-                            <div className="flex items-center bg-emerald-700 text-white rounded-full px-1.5 py-0.5 shadow-md text-[10px] font-black gap-1.5">
+                            <div className="flex items-center bg-emerald-700 text-white rounded-full px-2 py-0.5 shadow-md text-[11px] font-black gap-1.5 border border-white/40">
                               <button
                                 type="button"
                                 onClick={() => updateQuantity(prod.id, qty - 1)}
@@ -556,7 +555,7 @@ export default function ShopMenuPage() {
                             <button
                               type="button"
                               onClick={() => addToCart(prod, shop.id, shop.slug)}
-                              className="w-7 h-7 rounded-full bg-white text-emerald-700 border border-emerald-600 shadow-md flex items-center justify-center hover:bg-emerald-50 cursor-pointer active:scale-95 transition"
+                              className="w-8 h-8 rounded-full bg-white text-emerald-700 border border-emerald-600/40 shadow-md flex items-center justify-center hover:bg-emerald-50 cursor-pointer active:scale-95 transition"
                               aria-label={`Add ${prod.name}`}
                             >
                               <Plus className="w-4 h-4 stroke-[2.5]" />
@@ -565,11 +564,11 @@ export default function ShopMenuPage() {
                         </div>
                       )}
                     </div>
-                    <div className="mt-2">
-                      <span className="inline-block bg-amber-300/90 text-stone-900 text-[11px] font-black px-1.5 py-0.5 rounded-md">
+                    <div className="mt-2 px-0.5">
+                      <div className="text-xs font-black text-stone-900 leading-none">
                         ₹{Number(prod.price).toFixed(0)}
-                      </span>
-                      <p className="text-xs font-bold text-stone-900 line-clamp-2 mt-1 leading-tight">
+                      </div>
+                      <p className="text-[11px] font-semibold text-stone-700 line-clamp-2 mt-1 leading-snug">
                         {prod.name}
                       </p>
                     </div>
