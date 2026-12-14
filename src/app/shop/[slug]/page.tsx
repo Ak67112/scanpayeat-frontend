@@ -465,8 +465,17 @@ export default function ShopMenuPage() {
       {/* Popeyes / Toing-Style Visual Category Strip + Top Picks Grid */}
       {!searchQuery.trim() && categories.length > 0 && products.length > 0 && (
         <div className="max-w-6xl mx-auto px-4 sm:px-6 pt-4 space-y-6">
-          {/* Borderless Visual Category Strip with Overlapping "FROM ₹X" Pill */}
-          <div className="flex items-start gap-4 overflow-x-auto py-2 -mx-4 px-4 sm:mx-0 sm:px-0 scrollbar-none">
+          {/* Category Strip Header + Borderless Visual Category Strip */}
+          <div>
+            <div className="flex items-center justify-between mb-2">
+              <h2 className="text-base sm:text-lg font-black text-stone-900 font-display flex items-center gap-1.5">
+                <Utensils className="w-4 h-4 text-emerald-700" />
+                <span>Explore Menu</span>
+              </h2>
+              <span className="text-xs font-bold text-emerald-700">Tap to jump</span>
+            </div>
+
+            <div className="flex items-start gap-4 overflow-x-auto py-2 -mx-4 px-4 sm:mx-0 sm:px-0 scrollbar-none">
             {categories.map((cat) => {
               const catItems = products.filter((p) => p.categoryId === cat.id);
               if (catItems.length === 0) return null;
@@ -503,6 +512,7 @@ export default function ShopMenuPage() {
                 </button>
               );
             })}
+            </div>
           </div>
 
           {/* Borderless 3-Column Visual Quick Picks */}
