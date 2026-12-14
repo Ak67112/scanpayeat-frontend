@@ -85,7 +85,7 @@ export default function ShopMenuPage() {
   const [products, setProducts] = useState<Product[]>([]);
   const [coupons, setCoupons] = useState<Coupon[]>([]);
   const [copiedCouponCode, setCopiedCouponCode] = useState<string | null>(null);
-  const [dietFilter, setDietFilter] = useState<'ALL' | 'VEG' | 'NON_VEG'>('ALL');
+  const [dietFilter, setDietFilter] = useState<'ALL' | 'VEG'>('ALL');
 
   useEffect(() => {
     const openAbout = () => setIsAmbienceOpen(true);
@@ -348,12 +348,7 @@ export default function ShopMenuPage() {
     const matchesSearch =
       p.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
       (p.description && p.description.toLowerCase().includes(searchQuery.toLowerCase()));
-    const matchesDiet =
-      dietFilter === 'ALL'
-        ? true
-        : dietFilter === 'VEG'
-        ? !isNonVegProduct(p)
-        : isNonVegProduct(p);
+    const matchesDiet = dietFilter === 'VEG' ? !isNonVegProduct(p) : true;
     return matchesCategory && matchesSearch && matchesDiet;
   });
 
@@ -444,15 +439,6 @@ export default function ShopMenuPage() {
             <span>Kitchen ordering is temporarily paused. You can browse the menu below.</span>
           </div>
         )}
-        {verifiedTable && (
-          <div className="mt-2.5 px-3.5 py-2 bg-emerald-50 border border-emerald-200 text-emerald-900 rounded-2xl text-xs font-bold flex items-center justify-between">
-            <span>
-              {orderType === 'TAKEAWAY'
-                ? `Pickup Mode • Counter collection (Scanned at Table #${verifiedTable})`
-                : `Verified Table #${verifiedTable} • Order & pay after your meal`}
-            </span>
-          </div>
-        )}
         {tableVerificationFailed && (
           <div className="mt-2.5 p-3 bg-rose-50 border border-rose-200 text-rose-900 rounded-2xl text-xs flex items-center gap-2">
             <AlertCircle className="w-4 h-4 text-rose-700 shrink-0" />
@@ -461,87 +447,53 @@ export default function ShopMenuPage() {
         )}
       </div>
 
-      {/* Clean Swiggy-Style Search Bar + Veg / Non-Veg Toggle */}
+      {/* Clean Swiggy-Style Search Bar + Single Veg Mode Switch */}
       <div className="bg-[#FAF7F2] pt-3 pb-1">
-        <div className="max-w-6xl mx-auto px-4 sm:px-6 flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5">
-          <div className="relative flex-1">
-            <Search className="w-4 h-4 text-stone-400 absolute left-4 top-1/2 -translate-y-1/2" />
+        <div className="max-w-6xl mx-auto px-4 sm:px-6 flex items-center gap-2.5">
+          <div className="relative flex-1 min-w-0">
+            <Search className="w-4 h-4 text-stone-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
             <input
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder={`Search for dishes in ${shop.name}...`}
-              className="w-full text-xs sm:text-sm font-medium pl-10 pr-10 py-3 bg-white border border-[#E8DFC8] rounded-2xl focus:outline-hidden focus:ring-2 focus:ring-emerald-700 shadow-2xs transition"
+              placeholder={`Search in ${shop.name}...`}
+              className="w-full text-xs sm:text-sm font-medium pl-9 pr-9 py-2.5 sm:py-3 bg-white border border-[#E8DFC8] rounded-2xl focus:outline-hidden focus:ring-2 focus:ring-emerald-700 shadow-2xs transition"
             />
             {searchQuery && (
               <button
                 type="button"
                 onClick={() => setSearchQuery('')}
-                className="absolute right-3.5 top-1/2 -translate-y-1/2 text-stone-400 hover:text-stone-700 cursor-pointer"
+                className="absolute right-3 top-1/2 -translate-y-1/2 text-stone-400 hover:text-stone-700 cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
             )}
           </div>
 
-          {/* Swiggy-Style Veg / Non-Veg Toggle */}
-          <div className="inline-flex items-center bg-white border border-[#E8DFC8] rounded-2xl p-1 gap-1 shrink-0 self-start sm:self-auto shadow-2xs">
-            <button
-              type="button"
-              onClick={() => setDietFilter('ALL')}
-              className={`px-3 py-2 rounded-xl text-xs font-extrabold transition cursor-pointer ${
-                dietFilter === 'ALL'
-                  ? 'bg-stone-900 text-white shadow-xs'
-                  : 'text-stone-600 hover:text-stone-900'
+          {/* Single Sleek Veg Mode Toggle Switch */}
+          <button
+            type="button"
+            role="switch"
+            aria-checked={dietFilter === 'VEG'}
+            onClick={() => setDietFilter((prev) => (prev === 'VEG' ? 'ALL' : 'VEG'))}
+            className={`shrink-0 inline-flex items-center gap-2 px-3 py-2.5 sm:py-3 rounded-2xl border transition cursor-pointer shadow-2xs ${
+              dietFilter === 'VEG'
+                ? 'bg-emerald-50 border-emerald-500 text-emerald-900'
+                : 'bg-white border-[#E8DFC8] text-stone-700 hover:bg-stone-50'
+            }`}
+          >
+            <span className="w-3.5 h-3.5 rounded-sm border-2 border-emerald-600 flex items-center justify-center shrink-0">
+              <span className="w-1.5 h-1.5 rounded-full bg-emerald-600" />
+            </span>
+            <span className="text-xs font-extrabold whitespace-nowrap">Veg</span>
+            <span
+              className={`w-7 h-4 rounded-full p-0.5 transition-colors flex items-center ${
+                dietFilter === 'VEG' ? 'bg-emerald-600 justify-end' : 'bg-stone-300 justify-start'
               }`}
             >
-              All
-            </button>
-            <button
-              type="button"
-              onClick={() => setDietFilter((prev) => (prev === 'VEG' ? 'ALL' : 'VEG'))}
-              className={`px-3 py-2 rounded-xl text-xs font-extrabold transition cursor-pointer inline-flex items-center gap-1.5 ${
-                dietFilter === 'VEG'
-                  ? 'bg-emerald-700 text-white shadow-xs'
-                  : 'text-stone-700 hover:bg-emerald-50'
-              }`}
-            >
-              <span
-                className={`w-3.5 h-3.5 rounded-sm border-2 flex items-center justify-center ${
-                  dietFilter === 'VEG' ? 'border-white' : 'border-emerald-600'
-                }`}
-              >
-                <span
-                  className={`w-1.5 h-1.5 rounded-full ${
-                    dietFilter === 'VEG' ? 'bg-white' : 'bg-emerald-600'
-                  }`}
-                />
-              </span>
-              <span>Veg</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => setDietFilter((prev) => (prev === 'NON_VEG' ? 'ALL' : 'NON_VEG'))}
-              className={`px-3 py-2 rounded-xl text-xs font-extrabold transition cursor-pointer inline-flex items-center gap-1.5 ${
-                dietFilter === 'NON_VEG'
-                  ? 'bg-rose-700 text-white shadow-xs'
-                  : 'text-stone-700 hover:bg-rose-50'
-              }`}
-            >
-              <span
-                className={`w-3.5 h-3.5 rounded-sm border-2 flex items-center justify-center ${
-                  dietFilter === 'NON_VEG' ? 'border-white' : 'border-rose-600'
-                }`}
-              >
-                <span
-                  className={`w-1.5 h-1.5 rounded-full ${
-                    dietFilter === 'NON_VEG' ? 'bg-white' : 'bg-rose-600'
-                  }`}
-                />
-              </span>
-              <span>Non-Veg</span>
-            </button>
-          </div>
+              <span className="w-3 h-3 rounded-full bg-white shadow-xs" />
+            </span>
+          </button>
         </div>
       </div>
 
