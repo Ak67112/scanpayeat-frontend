@@ -21,6 +21,7 @@ import {
 
 export default function Navbar() {
   const pathname = usePathname();
+  const isLanding = pathname === '/';
   const { user, logout } = useAuth();
   const { totalItems, setIsCartOpen } = useCart();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
@@ -89,9 +90,13 @@ export default function Navbar() {
 
   return (
     <header
-      className={`sticky top-0 z-40 bg-white/95 backdrop-blur-md text-stone-900 border-b border-[#E8DFC8] shadow-xs transition-transform duration-300 ${
-        isNavHidden ? '-translate-y-full pointer-events-none' : 'translate-y-0'
-      }`}
+      className={
+        isLanding
+          ? 'relative z-40 bg-gradient-to-r from-emerald-900 via-emerald-800 to-emerald-950 text-white'
+          : `sticky top-0 z-40 bg-white/95 backdrop-blur-md text-stone-900 border-b border-[#E8DFC8] shadow-xs transition-transform duration-300 ${
+              isNavHidden ? '-translate-y-full pointer-events-none' : 'translate-y-0'
+            }`
+      }
     >
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         <div className="flex items-center justify-between h-16 sm:h-20">
@@ -133,6 +138,19 @@ export default function Navbar() {
                   </div>
                 </button>
               </div>
+            ) : isLanding ? (
+              <a href="/" className="flex items-center gap-2.5 group py-1">
+                <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-white p-1 flex items-center justify-center shadow-sm transition-transform duration-200 group-hover:scale-105">
+                  <img
+                    src="/logo-icon.png"
+                    alt="Hotel Kada"
+                    className="w-full h-full object-contain"
+                  />
+                </div>
+                <span className="text-xl sm:text-2xl font-black tracking-tight text-white">
+                  Hotel Kada
+                </span>
+              </a>
             ) : (
               <a href="/" className="flex items-center group py-1">
                 <img
@@ -146,54 +164,88 @@ export default function Navbar() {
 
           {/* Customer-First Desktop Nav Links */}
           <nav className="hidden md:flex items-center space-x-6">
-            {!shopSlug && (
+            {isLanding ? (
               <>
                 <a
-                  href="/#how-it-works"
-                  className="text-xs font-bold uppercase tracking-wider text-stone-700 hover:text-emerald-700 transition"
+                  href="/partner"
+                  className="text-sm font-bold text-white/95 hover:text-white transition"
                 >
-                  How It Works
+                  Partner with us
                 </a>
 
                 <a
-                  href="/#hotels-list"
-                  className="text-xs font-bold uppercase tracking-wider text-stone-700 hover:text-emerald-700 transition"
+                  href="/my-orders"
+                  className="text-sm font-bold text-white/95 hover:text-white transition"
                 >
-                  Hotels
+                  Track Order
                 </a>
 
+                {totalItems > 0 && (
+                  <button
+                    onClick={() => setIsCartOpen(true)}
+                    className="relative flex items-center gap-2 px-3.5 py-2 bg-white/15 hover:bg-white/25 text-white rounded-full transition cursor-pointer border border-white/25"
+                    aria-label="View Cart"
+                  >
+                    <ShoppingCart className="w-4 h-4 text-white" />
+                    <span className="text-xs font-bold">Cart</span>
+                    <span className="bg-white text-emerald-900 text-[11px] font-black rounded-full min-w-5 h-5 px-1.5 flex items-center justify-center">
+                      {totalItems}
+                    </span>
+                  </button>
+                )}
+              </>
+            ) : (
+              <>
+                {!shopSlug && (
+                  <>
+                    <a
+                      href="/#how-it-works"
+                      className="text-xs font-bold uppercase tracking-wider text-stone-700 hover:text-emerald-700 transition"
+                    >
+                      How It Works
+                    </a>
+
+                    <a
+                      href="/#hotels-list"
+                      className="text-xs font-bold uppercase tracking-wider text-stone-700 hover:text-emerald-700 transition"
+                    >
+                      Hotels
+                    </a>
+
+                    <a
+                      href="/#offers-rewards"
+                      className="text-xs font-bold uppercase tracking-wider text-stone-700 hover:text-emerald-700 transition flex items-center gap-1.5"
+                    >
+                      <Tag className="w-3.5 h-3.5 text-emerald-700" />
+                      <span>Offers &amp; Deals</span>
+                    </a>
+                  </>
+                )}
+
                 <a
-                  href="/#offers-rewards"
+                  href="/my-orders"
                   className="text-xs font-bold uppercase tracking-wider text-stone-700 hover:text-emerald-700 transition flex items-center gap-1.5"
                 >
-                  <Tag className="w-3.5 h-3.5 text-emerald-700" />
-                  <span>Offers &amp; Deals</span>
+                  <Clock className="w-3.5 h-3.5 text-emerald-700" />
+                  <span>Track Order</span>
                 </a>
+
+                {/* Cart Button */}
+                <button
+                  onClick={() => setIsCartOpen(true)}
+                  className="relative flex items-center gap-2 px-3.5 py-2 bg-[#FAF7F2] hover:bg-stone-100 text-stone-800 rounded-xl transition cursor-pointer border border-[#E8DFC8]"
+                  aria-label="View Cart"
+                >
+                  <ShoppingCart className="w-4 h-4 text-emerald-700" />
+                  <span className="text-xs font-bold">Cart</span>
+                  {totalItems > 0 && (
+                    <span className="bg-emerald-700 text-white text-[11px] font-black rounded-full min-w-5 h-5 px-1.5 flex items-center justify-center">
+                      {totalItems}
+                    </span>
+                  )}
+                </button>
               </>
             )}
-
-            <a
-              href="/my-orders"
-              className="text-xs font-bold uppercase tracking-wider text-stone-700 hover:text-emerald-700 transition flex items-center gap-1.5"
-            >
-              <Clock className="w-3.5 h-3.5 text-emerald-700" />
-              <span>Track Order</span>
-            </a>
-
-            {/* Cart Button */}
-            <button
-              onClick={() => setIsCartOpen(true)}
-              className="relative flex items-center gap-2 px-3.5 py-2 bg-[#FAF7F2] hover:bg-stone-100 text-stone-800 rounded-xl transition cursor-pointer border border-[#E8DFC8]"
-              aria-label="View Cart"
-            >
-              <ShoppingCart className="w-4 h-4 text-emerald-700" />
-              <span className="text-xs font-bold">Cart</span>
-              {totalItems > 0 && (
-                <span className="bg-emerald-700 text-white text-[11px] font-black rounded-full min-w-5 h-5 px-1.5 flex items-center justify-center">
-                  {totalItems}
-                </span>
-              )}
-            </button>
 
             {/* Customer Auth Actions - Round Shaped & High-End Alignment */}
             {user ? (
@@ -254,6 +306,13 @@ export default function Navbar() {
                   </button>
                 </div>
               </div>
+            ) : isLanding ? (
+              <a
+                href="/login"
+                className="text-sm font-bold text-white bg-stone-900 hover:bg-black px-6 py-2.5 rounded-full shadow-sm transition"
+              >
+                Sign in
+              </a>
             ) : (
               <div className="flex items-center space-x-2 pl-2 border-l border-[#E8DFC8]">
                 <a
@@ -275,15 +334,23 @@ export default function Navbar() {
 
           {/* Mobile Menu & Cart Button (hide duplicate Cart icon when floating bottom bar is active) */}
           <div className="flex md:hidden items-center space-x-2">
-            {!(shopSlug && totalItems > 0) && (
+            {!(shopSlug && totalItems > 0) && (!isLanding || totalItems > 0) && (
               <button
                 onClick={() => setIsCartOpen(true)}
-                className="relative p-2.5 text-stone-800 bg-[#FAF7F2] hover:bg-stone-100 rounded-xl border border-[#E8DFC8]"
+                className={
+                  isLanding
+                    ? 'relative p-2.5 text-white bg-white/15 hover:bg-white/25 rounded-xl border border-white/20'
+                    : 'relative p-2.5 text-stone-800 bg-[#FAF7F2] hover:bg-stone-100 rounded-xl border border-[#E8DFC8]'
+                }
                 aria-label="Open Cart"
               >
-                <ShoppingCart className="w-5 h-5 text-emerald-700" />
+                <ShoppingCart className={`w-5 h-5 ${isLanding ? 'text-white' : 'text-emerald-700'}`} />
                 {totalItems > 0 && (
-                  <span className="absolute -top-1 -right-1 bg-emerald-700 text-white text-[10px] font-black rounded-full w-4 h-4 flex items-center justify-center">
+                  <span
+                    className={`absolute -top-1 -right-1 text-[10px] font-black rounded-full w-4 h-4 flex items-center justify-center ${
+                      isLanding ? 'bg-white text-emerald-900' : 'bg-emerald-700 text-white'
+                    }`}
+                  >
                     {totalItems}
                   </span>
                 )}
@@ -291,7 +358,11 @@ export default function Navbar() {
             )}
             <button
               onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
-              className="p-2.5 text-stone-800 bg-[#FAF7F2] hover:bg-stone-100 rounded-xl border border-[#E8DFC8]"
+              className={
+                isLanding
+                  ? 'p-2.5 text-white bg-white/15 hover:bg-white/25 rounded-xl border border-white/20'
+                  : 'p-2.5 text-stone-800 bg-[#FAF7F2] hover:bg-stone-100 rounded-xl border border-[#E8DFC8]'
+              }
               aria-label="Toggle Navigation Menu"
             >
               {mobileMenuOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
@@ -302,7 +373,7 @@ export default function Navbar() {
 
       {/* Mobile Menu Dropdown */}
       {mobileMenuOpen && (
-        <div className="md:hidden border-t border-[#E8DFC8] bg-[#FAF7F2] px-4 pt-3 pb-6 space-y-3">
+        <div className="md:hidden border-t border-[#E8DFC8] bg-[#FAF7F2] text-stone-900 px-4 pt-3 pb-6 space-y-3">
           {user && (
             <div className="p-3 bg-white border border-[#E8DFC8] rounded-2xl flex items-center justify-between shadow-2xs">
               <div className="flex items-center gap-2.5">
@@ -336,29 +407,41 @@ export default function Navbar() {
 
           <div className="flex flex-col space-y-2">
             <a
-              href="/#how-it-works"
+              href="/partner"
               onClick={() => setMobileMenuOpen(false)}
               className="px-3.5 py-2.5 text-xs font-bold text-stone-800 rounded-xl hover:bg-white border border-transparent hover:border-[#E8DFC8] transition"
             >
-              How It Works
+              Partner with us
             </a>
 
-            <a
-              href="/#famous-hotels"
-              onClick={() => setMobileMenuOpen(false)}
-              className="px-3.5 py-2.5 text-xs font-bold text-stone-800 rounded-xl hover:bg-white border border-transparent hover:border-[#E8DFC8] transition"
-            >
-              Famous Hotels
-            </a>
+            {!isLanding && (
+              <>
+                <a
+                  href="/#how-it-works"
+                  onClick={() => setMobileMenuOpen(false)}
+                  className="px-3.5 py-2.5 text-xs font-bold text-stone-800 rounded-xl hover:bg-white border border-transparent hover:border-[#E8DFC8] transition"
+                >
+                  How It Works
+                </a>
 
-            <a
-              href="/#offers-rewards"
-              onClick={() => setMobileMenuOpen(false)}
-              className="px-3.5 py-2.5 text-xs font-bold text-stone-800 rounded-xl hover:bg-white border border-transparent hover:border-[#E8DFC8] transition flex items-center gap-1.5"
-            >
-              <Tag className="w-3.5 h-3.5 text-emerald-700" />
-              <span>Offers &amp; Deals</span>
-            </a>
+                <a
+                  href="/#hotels-list"
+                  onClick={() => setMobileMenuOpen(false)}
+                  className="px-3.5 py-2.5 text-xs font-bold text-stone-800 rounded-xl hover:bg-white border border-transparent hover:border-[#E8DFC8] transition"
+                >
+                  Hotels
+                </a>
+
+                <a
+                  href="/#offers-rewards"
+                  onClick={() => setMobileMenuOpen(false)}
+                  className="px-3.5 py-2.5 text-xs font-bold text-stone-800 rounded-xl hover:bg-white border border-transparent hover:border-[#E8DFC8] transition flex items-center gap-1.5"
+                >
+                  <Tag className="w-3.5 h-3.5 text-emerald-700" />
+                  <span>Offers &amp; Deals</span>
+                </a>
+              </>
+            )}
 
             <a
               href="/my-orders"
