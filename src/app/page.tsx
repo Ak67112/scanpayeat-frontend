@@ -151,7 +151,7 @@ export default function HomePage() {
       <CartDrawer />
 
       {/* ================= HOTELKADA EMERALD HERO (SWIGGY LAYOUT) ================= */}
-      <section className="relative bg-gradient-to-br from-emerald-900 via-emerald-800 to-emerald-950 text-white pt-8 pb-12 sm:pt-12 sm:pb-16">
+      <section className="relative bg-gradient-to-br from-emerald-900 via-emerald-800 to-emerald-950 text-white pt-24 pb-12 sm:pt-28 sm:pb-16">
         <div className="absolute inset-0 overflow-hidden pointer-events-none">
           <div className="absolute -top-24 -right-24 w-80 h-80 rounded-full bg-emerald-400/15 blur-3xl" />
           <div className="absolute -bottom-24 -left-24 w-72 h-72 rounded-full bg-amber-300/15 blur-3xl" />

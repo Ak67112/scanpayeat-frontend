@@ -92,7 +92,7 @@ export default function Navbar() {
     <header
       className={
         isLanding
-          ? 'relative z-40 bg-gradient-to-r from-emerald-900 via-emerald-800 to-emerald-950 text-white'
+          ? 'absolute top-0 left-0 right-0 z-40 bg-transparent text-white'
           : `sticky top-0 z-40 bg-white/95 backdrop-blur-md text-stone-900 border-b border-[#E8DFC8] shadow-xs transition-transform duration-300 ${
               isNavHidden ? '-translate-y-full pointer-events-none' : 'translate-y-0'
             }`
