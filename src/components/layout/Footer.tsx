@@ -1,5 +1,6 @@
 import React from 'react';
 import { Mail, Store, ArrowUpRight } from 'lucide-react';
+import { TN_CITIES } from '../../lib/tnCities';
 
 export default function Footer() {
   return (
@@ -86,7 +87,24 @@ export default function Footer() {
           </div>
         </div>
 
-        <div className="border-t border-white/10 mt-10 pt-6 flex items-center justify-between text-xs text-stone-500">
+        <div className="border-t border-white/10 mt-8 pt-5">
+          <p className="text-[11px] font-bold uppercase tracking-widest text-stone-500 mb-2.5">
+            Serving Tamil Nadu
+          </p>
+          <div className="flex flex-wrap gap-x-4 gap-y-1.5 text-xs text-stone-400">
+            {TN_CITIES.map((city) => (
+              <a
+                key={city.slug}
+                href={`/tamil-nadu/${city.slug}`}
+                className="hover:text-emerald-400 transition"
+              >
+                {city.name}
+              </a>
+            ))}
+          </div>
+        </div>
+
+        <div className="border-t border-white/10 mt-6 pt-6 flex items-center justify-between text-xs text-stone-500">
           <p>© {new Date().getFullYear()} Hotel Kada. All rights reserved.</p>
           <p className="text-stone-400 font-medium">
             Direct hotel prices • Zero extra app fees
