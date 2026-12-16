@@ -5,17 +5,15 @@ import { useAuth } from '../../context/AuthContext';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { authApi } from '../../lib/api';
 import {
-  ShoppingBag,
   User as UserIcon,
   Mail,
   Phone,
   Lock,
   Loader2,
   AlertCircle,
-  ShieldCheck,
   Camera,
-  UploadCloud,
-  Check,
+  CheckCircle2,
+  ArrowRight,
 } from 'lucide-react';
 import GoogleAuthButton from '../../components/GoogleAuthButton';
 
@@ -54,7 +52,6 @@ function RegisterContent() {
     setIsUploadingAvatar(true);
     setErrorMessage('');
     try {
-      // Upload directly to cloud storage via cloud API endpoint
       const uploadedUrl = await authApi.uploadImage(file);
       setAvatarUrl(uploadedUrl);
     } catch (err: any) {
@@ -86,113 +83,210 @@ function RegisterContent() {
     }
   };
 
+  const loginHref = `/login${
+    searchParams.get('redirect')
+      ? `?redirect=${encodeURIComponent(searchParams.get('redirect')!)}`
+      : ''
+  }`;
+
   return (
-    <div className="min-h-[85vh] flex items-center justify-center px-4 py-12 bg-slate-50">
-      <div className="w-full max-w-md bg-white rounded-3xl border border-slate-200 shadow-xl overflow-hidden">
-        {/* Header Banner */}
-        <div className="p-8 text-center bg-gradient-to-b from-emerald-500/10 to-transparent border-b border-slate-100">
-          <a href="/" className="inline-block mb-4">
-            <img
-              src="/logo.png"
-              alt="Hotel Kada"
-              className="h-10 mx-auto object-contain"
-            />
-          </a>
-          <h2 className="text-2xl font-black text-slate-900 tracking-tight font-display">
-            Create Customer Account
-          </h2>
-          <p className="text-xs text-slate-500 mt-1">
-            Order seamlessly across any restaurant on the Hotel Kada platform
-          </p>
+    <div className="min-h-[calc(100vh-80px)] flex items-center justify-center px-4 py-6 bg-[#FAF7F2]">
+      <div className="w-full max-w-4xl bg-white rounded-3xl border border-[#E8DFC8] shadow-xl overflow-hidden grid grid-cols-1 md:grid-cols-12">
+        {/* Left Emerald Brand Panel */}
+        <div className="md:col-span-5 bg-gradient-to-br from-emerald-900 via-emerald-800 to-emerald-950 text-white p-6 sm:p-8 flex flex-col justify-between">
+          <div>
+            <a href="/" className="inline-flex items-center gap-2.5 mb-6">
+              <div className="w-9 h-9 rounded-xl bg-white p-1 flex items-center justify-center shadow-sm">
+                <img
+                  src="/logo-icon.png"
+                  alt="Hotel Kada"
+                  className="w-full h-full object-contain"
+                />
+              </div>
+              <span className="text-xl font-black tracking-tight text-white">Hotel Kada</span>
+            </a>
+
+            <h1 className="text-2xl sm:text-3xl font-black tracking-tight leading-tight font-display">
+              One account for every hotel &amp; cafe.
+            </h1>
+            <p className="text-xs sm:text-sm text-emerald-100/90 mt-2.5 leading-relaxed">
+              Order ahead for pickup, book tables, and track live kitchen tokens across Tamil Nadu.
+            </p>
+          </div>
+
+          <div className="hidden md:flex flex-col gap-3 mt-8 pt-6 border-t border-white/15 text-xs text-emerald-50">
+            <div className="flex items-center gap-2.5">
+              <CheckCircle2 className="w-4 h-4 text-emerald-300 shrink-0" />
+              <span>Direct hotel prices with 0% app fees</span>
+            </div>
+            <div className="flex items-center gap-2.5">
+              <CheckCircle2 className="w-4 h-4 text-emerald-300 shrink-0" />
+              <span>Live prep timer &amp; instant token updates</span>
+            </div>
+            <div className="flex items-center gap-2.5">
+              <CheckCircle2 className="w-4 h-4 text-emerald-300 shrink-0" />
+              <span>One-tap access to past orders &amp; rewards</span>
+            </div>
+          </div>
         </div>
 
-        {/* Security / Role Callout */}
-        <div className="p-4 bg-emerald-50/70 border-b border-emerald-100 flex items-start gap-3">
-          <ShieldCheck className="w-5 h-5 text-emerald-600 shrink-0 mt-0.5" />
-          <p className="text-[11px] text-emerald-800 leading-snug">
-            <strong>Global Customer Account:</strong> Use one account to order and track orders at any participating food shop or restaurant.
-          </p>
-        </div>
+        {/* Right Compact Form Panel */}
+        <div className="md:col-span-7 p-6 sm:p-8 flex flex-col justify-center">
+          <div className="flex items-baseline justify-between mb-4">
+            <h2 className="text-xl sm:text-2xl font-black text-stone-900 tracking-tight font-display">
+              Create Account
+            </h2>
+            <p className="text-xs text-stone-500">
+              Have an account?{' '}
+              <a href={loginHref} className="font-bold text-emerald-700 hover:underline">
+                Sign in
+              </a>
+            </p>
+          </div>
 
-        {/* Registration Form */}
-        <div className="p-8">
           {errorMessage && (
-            <div className="mb-5 p-3 bg-rose-50 border border-rose-200 text-rose-700 text-xs rounded-xl flex items-center gap-2">
+            <div className="mb-4 p-2.5 bg-rose-50 border border-rose-200 text-rose-700 text-xs rounded-xl flex items-center gap-2">
               <AlertCircle className="w-4 h-4 shrink-0" />
               <span>{errorMessage}</span>
             </div>
           )}
 
-          <form onSubmit={handleSubmit} className="space-y-4">
-            {/* Profile Image Avatar Selector */}
-            <div className="text-center pb-2">
-              <label className="block text-xs font-semibold text-slate-700 mb-2">
-                Profile Photo (Optional)
-              </label>
+          {/* Fastest 1-Tap Google Option */}
+          <GoogleAuthButton
+            redirectParam={searchParams.get('redirect') || '/my-orders'}
+            onError={(msg) => setErrorMessage(msg)}
+            label="Continue with Google"
+          />
 
-              <div className="flex items-center justify-center gap-4">
-                <div className="relative group">
-                  <div className="w-16 h-16 rounded-full overflow-hidden border-2 border-emerald-500 bg-slate-100 flex items-center justify-center shadow-md">
-                    {avatarUrl ? (
-                      <img
-                        src={avatarUrl}
-                        alt="Profile avatar"
-                        className="w-full h-full object-cover"
-                      />
-                    ) : (
-                      <UserIcon className="w-8 h-8 text-slate-400" />
-                    )}
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => fileInputRef.current?.click()}
-                    className="absolute -bottom-1 -right-1 w-6 h-6 rounded-full bg-emerald-600 text-white flex items-center justify-center shadow-md hover:bg-emerald-700 transition cursor-pointer"
-                    title="Upload photo"
-                  >
-                    {isUploadingAvatar ? (
-                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                    ) : (
-                      <Camera className="w-3.5 h-3.5" />
-                    )}
-                  </button>
+          <div className="relative my-4">
+            <div className="absolute inset-0 flex items-center">
+              <div className="w-full border-t border-[#E8DFC8]" />
+            </div>
+            <div className="relative flex justify-center text-[10px] uppercase tracking-wider font-extrabold text-stone-400">
+              <span className="bg-white px-2.5">Or sign up with mobile</span>
+            </div>
+          </div>
+
+          <form onSubmit={handleSubmit} className="space-y-3.5">
+            {/* Compact 2-Column Grid */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+              <div>
+                <label className="block text-xs font-bold text-stone-700 mb-1">
+                  Full Name *
+                </label>
+                <div className="relative">
+                  <UserIcon className="w-4 h-4 text-stone-400 absolute left-3 top-2.5" />
                   <input
-                    ref={fileInputRef}
-                    type="file"
-                    accept="image/*"
-                    onChange={handleFileUpload}
-                    className="hidden"
+                    type="text"
+                    required
+                    value={name}
+                    onChange={(e) => setName(e.target.value)}
+                    placeholder="e.g. Karthik Raja"
+                    className="w-full text-xs pl-9 pr-3 py-2.5 border border-[#E8DFC8] rounded-xl focus:outline-hidden focus:ring-2 focus:ring-emerald-600 bg-white text-stone-900 placeholder:text-stone-400"
                   />
-                </div>
-
-                <div className="text-left space-y-1">
-                  <button
-                    type="button"
-                    disabled={isUploadingAvatar}
-                    onClick={() => fileInputRef.current?.click()}
-                    className="text-xs font-bold text-emerald-700 hover:text-emerald-800 flex items-center gap-1 cursor-pointer disabled:opacity-60"
-                  >
-                    {isUploadingAvatar ? (
-                      <Loader2 className="w-3.5 h-3.5 animate-spin text-emerald-600" />
-                    ) : (
-                      <UploadCloud className="w-3.5 h-3.5" />
-                    )}
-                    <span>{isUploadingAvatar ? 'Uploading to cloud...' : 'Upload your photo'}</span>
-                  </button>
-                  <p className="text-[10px] text-slate-400">or choose from presets below</p>
                 </div>
               </div>
 
-              {/* Preset avatar options */}
-              <div className="flex items-center justify-center gap-2 mt-3">
+              <div>
+                <label className="block text-xs font-bold text-stone-700 mb-1">
+                  Mobile (10 Digits) *
+                </label>
+                <div className="relative">
+                  <Phone className="w-4 h-4 text-stone-400 absolute left-3 top-2.5" />
+                  <input
+                    type="tel"
+                    inputMode="numeric"
+                    pattern="[0-9]{10}"
+                    maxLength={10}
+                    required
+                    value={mobile}
+                    onChange={(e) => setMobile(e.target.value.replace(/\D/g, '').slice(0, 10))}
+                    placeholder="9876543210"
+                    className="w-full text-xs pl-9 pr-3 py-2.5 border border-[#E8DFC8] rounded-xl focus:outline-hidden focus:ring-2 focus:ring-emerald-600 bg-white text-stone-900 placeholder:text-stone-400"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-stone-700 mb-1 flex items-center justify-between">
+                  <span>Email</span>
+                  <span className="text-[10px] text-stone-400 font-normal">Optional</span>
+                </label>
+                <div className="relative">
+                  <Mail className="w-4 h-4 text-stone-400 absolute left-3 top-2.5" />
+                  <input
+                    type="email"
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
+                    placeholder="name@example.com"
+                    className="w-full text-xs pl-9 pr-3 py-2.5 border border-[#E8DFC8] rounded-xl focus:outline-hidden focus:ring-2 focus:ring-emerald-600 bg-white text-stone-900 placeholder:text-stone-400"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-stone-700 mb-1">
+                  Password (min 6) *
+                </label>
+                <div className="relative">
+                  <Lock className="w-4 h-4 text-stone-400 absolute left-3 top-2.5" />
+                  <input
+                    type="password"
+                    required
+                    minLength={6}
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    placeholder="••••••••"
+                    className="w-full text-xs pl-9 pr-3 py-2.5 border border-[#E8DFC8] rounded-xl focus:outline-hidden focus:ring-2 focus:ring-emerald-600 bg-white text-stone-900 placeholder:text-stone-400"
+                  />
+                </div>
+              </div>
+            </div>
+
+            {/* Compact Single-Row Profile Photo Picker */}
+            <div className="flex items-center justify-between gap-3 px-3 py-2 rounded-xl bg-[#FAF7F2] border border-[#E8DFC8]">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <button
+                  type="button"
+                  onClick={() => fileInputRef.current?.click()}
+                  className="relative w-9 h-9 rounded-full overflow-hidden border-2 border-emerald-600 bg-white flex items-center justify-center shrink-0 cursor-pointer"
+                  title="Upload profile photo"
+                >
+                  {avatarUrl ? (
+                    <img src={avatarUrl} alt="Avatar" className="w-full h-full object-cover" />
+                  ) : isUploadingAvatar ? (
+                    <Loader2 className="w-4 h-4 animate-spin text-emerald-700" />
+                  ) : (
+                    <Camera className="w-4 h-4 text-emerald-700" />
+                  )}
+                </button>
+                <input
+                  ref={fileInputRef}
+                  type="file"
+                  accept="image/*"
+                  onChange={handleFileUpload}
+                  className="hidden"
+                />
+                <button
+                  type="button"
+                  disabled={isUploadingAvatar}
+                  onClick={() => fileInputRef.current?.click()}
+                  className="text-[11px] font-bold text-emerald-800 hover:underline truncate cursor-pointer"
+                >
+                  {isUploadingAvatar ? 'Uploading...' : 'Add photo (optional)'}
+                </button>
+              </div>
+
+              <div className="flex items-center gap-1.5 shrink-0">
                 {PRESET_AVATARS.map((url, idx) => (
                   <button
                     key={idx}
                     type="button"
                     onClick={() => setAvatarUrl(url)}
-                    className={`w-7 h-7 rounded-full overflow-hidden border-2 transition transform hover:scale-110 cursor-pointer ${
+                    className={`w-6 h-6 rounded-full overflow-hidden border-2 transition cursor-pointer ${
                       avatarUrl === url
-                        ? 'border-emerald-600 ring-2 ring-emerald-400/50 scale-105'
-                        : 'border-white opacity-80 hover:opacity-100'
+                        ? 'border-emerald-600 scale-110'
+                        : 'border-white opacity-75 hover:opacity-100'
                     }`}
                   >
                     <img src={url} alt={`Preset ${idx + 1}`} className="w-full h-full object-cover" />
@@ -201,125 +295,21 @@ function RegisterContent() {
               </div>
             </div>
 
-            <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1.5">
-                Full Name *
-              </label>
-              <div className="relative">
-                <UserIcon className="w-4 h-4 text-slate-400 absolute left-3.5 top-3" />
-                <input
-                  type="text"
-                  required
-                  value={name}
-                  onChange={(e) => setName(e.target.value)}
-                  placeholder="e.g. John Doe"
-                  className="w-full text-xs pl-10 pr-3.5 py-2.5 border border-slate-300 rounded-xl focus:outline-hidden focus:ring-2 focus:ring-emerald-500 bg-white text-slate-900 placeholder:text-slate-400"
-                />
-              </div>
-            </div>
-
-            <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1.5">
-                Mobile Number (10 Digits) *
-              </label>
-              <div className="relative">
-                <Phone className="w-4 h-4 text-slate-400 absolute left-3.5 top-3" />
-                <input
-                  type="tel"
-                  inputMode="numeric"
-                  pattern="[0-9]{10}"
-                  maxLength={10}
-                  required
-                  value={mobile}
-                  onChange={(e) => setMobile(e.target.value.replace(/\D/g, '').slice(0, 10))}
-                  placeholder="Enter 10-digit number (e.g. 9876543210)"
-                  className="w-full text-xs pl-10 pr-3.5 py-2.5 border border-slate-300 rounded-xl focus:outline-hidden focus:ring-2 focus:ring-emerald-500 bg-white text-slate-900 placeholder:text-slate-400"
-                />
-              </div>
-              <p className="text-[10px] text-slate-400 mt-1">Must be exactly 10 digits. Used for signing in.</p>
-            </div>
-
-            <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1.5 flex items-center justify-between">
-                <span>Email Address</span>
-                <span className="text-[10px] text-slate-400 font-normal">Optional</span>
-              </label>
-              <div className="relative">
-                <Mail className="w-4 h-4 text-slate-400 absolute left-3.5 top-3" />
-                <input
-                  type="email"
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  placeholder="name@example.com (optional)"
-                  className="w-full text-xs pl-10 pr-3.5 py-2.5 border border-slate-300 rounded-xl focus:outline-hidden focus:ring-2 focus:ring-emerald-500 bg-white text-slate-900 placeholder:text-slate-400"
-                />
-              </div>
-            </div>
-
-            <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1.5">
-                Password (min 6 characters) *
-              </label>
-              <div className="relative">
-                <Lock className="w-4 h-4 text-slate-400 absolute left-3.5 top-3" />
-                <input
-                  type="password"
-                  required
-                  minLength={6}
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  placeholder="••••••••"
-                  className="w-full text-xs pl-10 pr-3.5 py-2.5 border border-slate-300 rounded-xl focus:outline-hidden focus:ring-2 focus:ring-emerald-500 bg-white text-slate-900 placeholder:text-slate-400"
-                />
-              </div>
-            </div>
-
             <button
               type="submit"
               disabled={isLoading || isUploadingAvatar}
-              className="w-full py-3 bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold text-xs uppercase tracking-wider rounded-xl shadow-md shadow-emerald-600/20 transition flex items-center justify-center space-x-1.5 cursor-pointer disabled:opacity-50 mt-2"
+              className="w-full py-3 bg-emerald-700 hover:bg-emerald-800 text-white font-extrabold text-xs uppercase tracking-wider rounded-xl shadow-md shadow-emerald-700/20 transition flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
             >
               {isLoading ? (
                 <Loader2 className="w-4 h-4 animate-spin" />
-              ) : isUploadingAvatar ? (
-                <>
-                  <Loader2 className="w-4 h-4 animate-spin" />
-                  <span>Uploading Photo...</span>
-                </>
               ) : (
-                <span>Register & Start Ordering</span>
+                <>
+                  <span>Create Account</span>
+                  <ArrowRight className="w-4 h-4" />
+                </>
               )}
             </button>
           </form>
-
-          {/* Divider */}
-          <div className="relative my-5">
-            <div className="absolute inset-0 flex items-center">
-              <div className="w-full border-t border-slate-200" />
-            </div>
-            <div className="relative flex justify-center text-[10px] uppercase tracking-wider font-extrabold text-slate-400">
-              <span className="bg-white px-2">Or register with</span>
-            </div>
-          </div>
-
-          {/* Google One-Tap & Sign-In */}
-          <GoogleAuthButton
-            redirectParam={searchParams.get('redirect') || '/my-orders'}
-            onError={(msg) => setErrorMessage(msg)}
-            label="Continue with Google"
-          />
-
-          <div className="mt-6 pt-5 border-t border-slate-100 text-center">
-            <p className="text-xs text-slate-600">
-              Already have an account?{' '}
-              <a
-                href={`/login${searchParams.get('redirect') ? `?redirect=${encodeURIComponent(searchParams.get('redirect')!)}` : ''}`}
-                className="font-bold text-emerald-600 hover:text-emerald-700 transition"
-              >
-                Sign In
-              </a>
-            </p>
-          </div>
         </div>
       </div>
     </div>
@@ -330,9 +320,9 @@ export default function RegisterPage() {
   return (
     <Suspense
       fallback={
-        <div className="min-h-[85vh] flex items-center justify-center px-4 py-12 bg-slate-50">
-          <div className="w-full max-w-md bg-white rounded-3xl p-8 border border-slate-200 shadow-xl flex items-center justify-center">
-            <Loader2 className="w-6 h-6 animate-spin text-emerald-600" />
+        <div className="min-h-[calc(100vh-80px)] flex items-center justify-center px-4 py-6 bg-[#FAF7F2]">
+          <div className="w-full max-w-md bg-white rounded-3xl p-8 border border-[#E8DFC8] shadow-xl flex items-center justify-center">
+            <Loader2 className="w-6 h-6 animate-spin text-emerald-700" />
           </div>
         </div>
       }
