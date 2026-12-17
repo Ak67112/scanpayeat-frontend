@@ -199,12 +199,19 @@ export const publicApi = {
     return apiFetch<{ shop: Shop }>(`/api/public/shops/${slug}`);
   },
 
-  async getShopMenu(slug: string) {
+  async getShopMenu(slug: string, branchId?: number | null) {
+    const qs = branchId ? `?branchId=${branchId}` : '';
     return apiFetch<{
       shop: Shop;
+      branches?: any[];
+      activeBranch?: any;
+      packingSettings?: any;
+      bookingSettings?: any;
+      tables?: TableAvailabilityItem[];
+      offers?: any[];
       categories: Category[];
       products: Product[];
-    }>(`/api/public/shops/${slug}/menu`);
+    }>(`/api/public/shops/${slug}/menu${qs}`);
   },
 
   async recordQrScan(slug: string, data?: { tableNumber?: string | null; qrType?: string; token?: string | null }) {
@@ -221,13 +228,16 @@ export const publicApi = {
     return apiFetch<{ coupons: Coupon[] }>(`/api/public/shops/${slug}/coupons`);
   },
 
-  async getTableAvailability(slug: string, date?: string, timeSlot?: string) {
+  async getTableAvailability(slug: string, date?: string, timeSlot?: string, branchId?: number | null) {
     const qs = new URLSearchParams();
     if (date) qs.set('date', date);
     if (timeSlot) qs.set('timeSlot', timeSlot);
+    if (branchId) qs.set('branchId', String(branchId));
     const query = qs.toString() ? `?${qs.toString()}` : '';
     return apiFetch<{
       shop: { id: number; name: string; slug: string; hasDining: boolean; tableCount: number };
+      branch?: { id: number; name: string };
+      bookingSettings?: { minBookingAmount: number; refundPolicy: string; refundCutoffHours: number };
       bookingDate: string;
       timeSlot: string | null;
       tables: TableAvailabilityItem[];
@@ -238,6 +248,7 @@ export const publicApi = {
     slug: string,
     data: {
       tableNumber: number;
+      branchId?: number;
       customerName: string;
       customerPhone: string;
       guests: number;
@@ -246,13 +257,48 @@ export const publicApi = {
       notes?: string;
     }
   ) {
-    return apiFetch<{ booking: TableBooking; shop: { id: number; name: string; slug: string } }>(
-      `/api/public/shops/${slug}/table-bookings`,
-      {
-        method: 'POST',
-        body: JSON.stringify(data),
-      }
-    );
+    return apiFetch<{
+      requiresPayment?: boolean;
+      booking: TableBooking;
+      razorpayOrderId?: string;
+      key?: string;
+      amount?: number;
+      currency?: string;
+      shop: { id: number; name: string; slug: string };
+      branch?: { id: number; name: string };
+    }>(`/api/public/shops/${slug}/table-bookings`, {
+      method: 'POST',
+      body: JSON.stringify(data),
+    });
+  },
+
+  async verifyTableBooking(
+    slug: string,
+    data: {
+      bookingId: number;
+      razorpay_order_id: string;
+      razorpay_payment_id: string;
+      razorpay_signature: string;
+    }
+  ) {
+    return apiFetch<{ booking: TableBooking }>(`/api/public/shops/${slug}/table-bookings/verify`, {
+      method: 'POST',
+      body: JSON.stringify(data),
+    });
+  },
+
+  async failTableBooking(slug: string, bookingId: number) {
+    return apiFetch<{ booking: TableBooking }>(`/api/public/shops/${slug}/table-bookings/${bookingId}/fail`, {
+      method: 'POST',
+      body: JSON.stringify({}),
+    });
+  },
+
+  async cancelTableBooking(slug: string, bookingId: number, data?: { customerPhone?: string; reason?: string }) {
+    return apiFetch<{ booking: TableBooking }>(`/api/public/shops/${slug}/table-bookings/${bookingId}/cancel`, {
+      method: 'POST',
+      body: JSON.stringify(data || {}),
+    });
   },
 
   async submitPartnerEnquiry(data: {
@@ -278,25 +324,32 @@ export const publicApi = {
   async checkDiscounts(params: {
     shopId?: number;
     shopSlug?: string;
+    branchId?: number | null;
+    orderType?: 'DINE_IN' | 'TAKEAWAY';
     subtotal: number;
     couponCode?: string;
+    customerPhone?: string;
   }) {
     const qs = new URLSearchParams();
     if (params.shopId) qs.set('shopId', String(params.shopId));
     if (params.shopSlug) qs.set('shopSlug', params.shopSlug);
+    if (params.branchId) qs.set('branchId', String(params.branchId));
+    if (params.orderType) qs.set('orderType', params.orderType);
     qs.set('subtotal', String(params.subtotal));
     if (params.couponCode) qs.set('couponCode', params.couponCode);
+    if (params.customerPhone) qs.set('customerPhone', params.customerPhone);
     return apiFetch<any>(`/api/public/discount-check?${qs.toString()}`);
   },
 
   async checkout(data: {
     shopId: number;
+    branchId?: number;
     tableNumber?: string;
     orderType?: 'DINE_IN' | 'TAKEAWAY';
     paymentMethod?: 'ONLINE' | 'COUNTER';
     customerName?: string;
     customerPhone?: string;
-    items: { productId: number; quantity: number }[];
+    items: { productId: number; quantity: number; selectedOptionIds?: number[]; notes?: string }[];
     notes?: string;
     couponCode?: string;
   }) {
@@ -521,13 +574,26 @@ export const shopkeeperApi = {
 
   async createCoupon(data: {
     code: string;
+    branchId?: number | null;
     discountType?: string;
     discountValue: number;
     minOrderAmount?: number;
     maxDiscount?: number;
+    startsAt?: string | null;
+    expiresAt?: string | null;
+    totalUsageLimit?: number | null;
+    perCustomerLimit?: number | null;
+    isActive?: boolean;
   }) {
     return apiFetch<{ coupon: any }>('/api/shop/coupons', {
       method: 'POST',
+      body: JSON.stringify(data),
+    });
+  },
+
+  async updateCoupon(id: number, data: Partial<{ isActive: boolean; discountValue: number; minOrderAmount: number; maxDiscount: number | null; expiresAt: string | null; totalUsageLimit: number | null; perCustomerLimit: number | null }>) {
+    return apiFetch<{ coupon: any }>(`/api/shop/coupons/${id}`, {
+      method: 'PATCH',
       body: JSON.stringify(data),
     });
   },
@@ -536,6 +602,142 @@ export const shopkeeperApi = {
     return apiFetch(`/api/shop/coupons/${id}`, {
       method: 'DELETE',
     });
+  },
+
+  // --- Branch Management ---
+  async getBranches() {
+    return apiFetch<{ branches: any[]; commonSettings: any }>('/api/shop/branches');
+  },
+
+  async createBranch(data: { name: string; address?: string; phone?: string; hours?: string; hasDining?: boolean; tableCount?: number; hasTakeaway?: boolean; cloneMenuFromBranchId?: number }) {
+    return apiFetch<{ branch: any }>('/api/shop/branches', {
+      method: 'POST',
+      body: JSON.stringify(data),
+    });
+  },
+
+  async updateBranch(id: number, data: any) {
+    return apiFetch<{ branch: any }>(`/api/shop/branches/${id}`, {
+      method: 'PATCH',
+      body: JSON.stringify(data),
+    });
+  },
+
+  async updateCommonSettings(data: any) {
+    return apiFetch<{ commonSettings: any }>('/api/shop/common-settings', {
+      method: 'PUT',
+      body: JSON.stringify(data),
+    });
+  },
+
+  // --- Packing & Booking Settings ---
+  async getPackingSettings(branchId?: number) {
+    return apiFetch<{ settings: any }>(`/api/shop/packing-settings${branchId ? `?branchId=${branchId}` : ''}`);
+  },
+
+  async updatePackingSettings(data: { branchId?: number; enabled: boolean; mode: 'FIXED' | 'ITEM_WISE'; amount: number; qtyRule?: 'PER_ORDER' | 'PER_UNIT' | 'PER_LINE' }) {
+    return apiFetch<{ settings: any }>('/api/shop/packing-settings', {
+      method: 'PUT',
+      body: JSON.stringify(data),
+    });
+  },
+
+  async getBookingSettings(branchId?: number) {
+    return apiFetch<{ settings: any }>(`/api/shop/booking-settings${branchId ? `?branchId=${branchId}` : ''}`);
+  },
+
+  async updateBookingSettings(data: { branchId?: number; minBookingAmount: number; refundPolicy?: 'FULL' | 'PARTIAL' | 'NONE'; refundCutoffHours?: number }) {
+    return apiFetch<{ settings: any }>('/api/shop/booking-settings', {
+      method: 'PUT',
+      body: JSON.stringify(data),
+    });
+  },
+
+  // --- Table Photo Management ---
+  async getTables(branchId?: number) {
+    return apiFetch<{ branchId: number; tables: any[] }>(`/api/shop/tables${branchId ? `?branchId=${branchId}` : ''}`);
+  },
+
+  async updateTable(tableId: number, data: { label?: string; seats?: number; isActive?: boolean }) {
+    return apiFetch<{ table: any }>(`/api/shop/tables/${tableId}`, {
+      method: 'PATCH',
+      body: JSON.stringify(data),
+    });
+  },
+
+  async uploadTablePhoto(tableId: number, file: File) {
+    const formData = new FormData();
+    formData.append('photo', file);
+    const token = typeof window !== 'undefined' ? (localStorage.getItem('hotelkada_token') || localStorage.getItem('scanpayeat_token')) : null;
+    const baseUrl = getApiBaseUrl();
+    const res = await fetch(`${baseUrl}/api/shop/tables/${tableId}/photo`, {
+      method: 'POST',
+      headers: token ? { Authorization: `Bearer ${token}` } : undefined,
+      credentials: 'include',
+      body: formData,
+    });
+    const json = await res.json();
+    if (!res.ok || !json.success) throw new Error(json.message || 'Failed to upload table photo');
+    return json.data as { table: any };
+  },
+
+  async deleteTablePhoto(tableId: number) {
+    return apiFetch<{ table: any }>(`/api/shop/tables/${tableId}/photo`, {
+      method: 'DELETE',
+    });
+  },
+
+  // --- Customization Groups ---
+  async getCustomizations(branchId?: number) {
+    return apiFetch<{ groups: any[] }>(`/api/shop/customizations${branchId ? `?branchId=${branchId}` : ''}`);
+  },
+
+  async createCustomizationGroup(data: any) {
+    return apiFetch<{ group: any }>('/api/shop/customizations', {
+      method: 'POST',
+      body: JSON.stringify(data),
+    });
+  },
+
+  async updateCustomizationGroup(id: number, data: any) {
+    return apiFetch<{ group: any }>(`/api/shop/customizations/${id}`, {
+      method: 'PATCH',
+      body: JSON.stringify(data),
+    });
+  },
+
+  async deleteCustomizationGroup(id: number) {
+    return apiFetch(`/api/shop/customizations/${id}`, { method: 'DELETE' });
+  },
+
+  async toggleCustomizationOption(optionId: number, isAvailable: boolean) {
+    return apiFetch<{ option: any }>(`/api/shop/customizations/options/${optionId}`, {
+      method: 'PATCH',
+      body: JSON.stringify({ isAvailable }),
+    });
+  },
+
+  // --- Offers ---
+  async getOffers(branchId?: number) {
+    return apiFetch<{ offers: any[] }>(`/api/shop/offers${branchId ? `?branchId=${branchId}` : ''}`);
+  },
+
+  async createOffer(data: any) {
+    return apiFetch<{ offer: any }>('/api/shop/offers', {
+      method: 'POST',
+      body: JSON.stringify(data),
+    });
+  },
+
+  async updateOffer(id: number, data: any) {
+    return apiFetch<{ offer: any }>(`/api/shop/offers/${id}`, {
+      method: 'PATCH',
+      body: JSON.stringify(data),
+    });
+  },
+
+  async deleteOffer(id: number) {
+    return apiFetch(`/api/shop/offers/${id}`, { method: 'DELETE' });
   },
 
   async getProfile() {

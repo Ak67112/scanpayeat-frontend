@@ -1,11 +1,11 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
-import { useCart } from '../../context/CartContext';
+import { useCart, buildCartLineKey, getCartItemUnitPrice } from '../../context/CartContext';
 import { useAuth } from '../../context/AuthContext';
 import { publicApi } from '../../lib/api';
 import { useRouter } from 'next/navigation';
-import { Order, Shop } from '../../types';
+import { Order, PackingSettings, Shop } from '../../types';
 import OrderSuccessModal from './OrderSuccessModal';
 import {
   X,
@@ -26,13 +26,15 @@ import {
 
 interface CartDrawerProps {
   shop?: Shop | null;
+  packingSettings?: PackingSettings | null;
 }
 
-export default function CartDrawer({ shop }: CartDrawerProps = {}) {
+export default function CartDrawer({ shop, packingSettings }: CartDrawerProps = {}) {
   const {
     items,
     shopId,
     shopSlug,
+    branchId,
     tableNumber,
     setTableNumber,
     orderType,
@@ -63,8 +65,12 @@ export default function CartDrawer({ shop }: CartDrawerProps = {}) {
   const [discountReason, setDiscountReason] = useState<string | null>(null);
   const [milestoneNotice, setMilestoneNotice] = useState<string | null>(null);
   const [couponError, setCouponError] = useState('');
+  const [couponSuccessMsg, setCouponSuccessMsg] = useState('');
+  const [offerNotice, setOfferNotice] = useState<string | null>(null);
   const [isApplyingCoupon, setIsApplyingCoupon] = useState(false);
   const [availableCoupons, setAvailableCoupons] = useState<any[]>([]);
+  const [fetchedPacking, setFetchedPacking] = useState<PackingSettings | null>(null);
+  const activePacking = packingSettings || fetchedPacking;
 
   const [fetchedShop, setFetchedShop] = useState<Shop | null>(null);
   const activeShop = shop || fetchedShop;
@@ -114,11 +120,14 @@ export default function CartDrawer({ shop }: CartDrawerProps = {}) {
         })
         .catch(() => {});
 
-      if (!shop) {
+      if (!shop || !packingSettings) {
         publicApi
-          .getShopMenu(shopSlug)
+          .getShopMenu(shopSlug, branchId)
           .then((res: any) => {
-            if (res?.shop) {
+            if (res?.packingSettings) {
+              setFetchedPacking(res.packingSettings);
+            }
+            if (res?.shop && !shop) {
               setFetchedShop(res.shop);
               setShopTaxInfo({
                 gstEnabled: !!res.shop.gstEnabled,
@@ -139,12 +148,15 @@ export default function CartDrawer({ shop }: CartDrawerProps = {}) {
     if ((!shopId && !shopSlug) || items.length === 0) return;
     setIsApplyingCoupon(true);
     setCouponError('');
+    setCouponSuccessMsg('');
     try {
       const res = await publicApi.checkDiscounts({
         shopId: shopId || undefined,
         shopSlug: shopSlug || undefined,
+        branchId: branchId || undefined,
         subtotal,
         couponCode: codeToTest !== undefined ? codeToTest : (appliedCoupon || couponInput.trim() || undefined),
+        customerPhone: guestPhone || user?.mobile || undefined,
       });
 
       setDiscountAmount(res.discountAmount || 0);
@@ -152,10 +164,18 @@ export default function CartDrawer({ shop }: CartDrawerProps = {}) {
 
       if (res.appliedCoupon) {
         setAppliedCoupon(res.appliedCoupon.code);
+        setCouponSuccessMsg(res.couponSuccessMessage || `${res.appliedCoupon.code} applied`);
         setCouponError('');
       } else if (codeToTest) {
-        setCouponError(res.couponError || 'Coupon code not valid');
+        setCouponError(res.couponError || 'Invalid coupon code');
         setAppliedCoupon(null);
+        setCouponSuccessMsg('');
+      }
+
+      if (res.offerIneligibleNotices && res.offerIneligibleNotices.length > 0 && !res.appliedOffer) {
+        setOfferNotice(res.offerIneligibleNotices[0].reason);
+      } else {
+        setOfferNotice(null);
       }
 
       if (res.milestone?.isEligible) {
@@ -165,7 +185,7 @@ export default function CartDrawer({ shop }: CartDrawerProps = {}) {
       } else {
         setMilestoneNotice(null);
       }
-    } catch (err: any) {
+    } catch {
       if (codeToTest) setCouponError('Could not verify coupon.');
     } finally {
       setIsApplyingCoupon(false);
@@ -176,15 +196,7 @@ export default function CartDrawer({ shop }: CartDrawerProps = {}) {
     if (isCartOpen && items.length > 0) {
       checkDiscounts();
     }
-  }, [isCartOpen, subtotal, shopId, shopSlug]);
-
-  const discountedSubtotal = Math.max(0, subtotal - discountAmount);
-  const isGstActive = !!shopTaxInfo?.gstEnabled;
-  const cgstRate = isGstActive ? (shopTaxInfo?.cgstRate ?? 2.5) : 0;
-  const sgstRate = isGstActive ? (shopTaxInfo?.sgstRate ?? 2.5) : 0;
-  const cgstAmount = isGstActive ? Math.round(discountedSubtotal * (cgstRate / 100) * 100) / 100 : 0;
-  const sgstAmount = isGstActive ? Math.round(discountedSubtotal * (sgstRate / 100) * 100) / 100 : 0;
-  const finalPayable = Math.round((discountedSubtotal + cgstAmount + sgstAmount) * 100) / 100;
+  }, [isCartOpen, subtotal, shopId, shopSlug, branchId]);
 
   const isPayOnlineRequired = activeShop?.requireOnlinePayment !== false;
   const effectiveOrderType: 'DINE_IN' | 'TAKEAWAY' =
@@ -193,6 +205,30 @@ export default function CartDrawer({ shop }: CartDrawerProps = {}) {
       : activeShop?.hasTakeaway === false
       ? 'DINE_IN'
       : orderType;
+
+  const packingCharge = (() => {
+    if (effectiveOrderType !== 'TAKEAWAY' || !activePacking?.enabled) return 0;
+    if (activePacking.mode === 'FIXED') return Math.max(0, Number(activePacking.amount || 0));
+    let sum = 0;
+    for (const it of items) {
+      const unitCharge =
+        it.product.packingCharge !== undefined && it.product.packingCharge !== null
+          ? Number(it.product.packingCharge)
+          : Number(activePacking.amount || 0);
+      if (unitCharge <= 0) continue;
+      sum += activePacking.qtyRule === 'PER_LINE' ? unitCharge : unitCharge * it.quantity;
+    }
+    return Math.round(sum * 100) / 100;
+  })();
+
+  const discountedSubtotal = Math.max(0, subtotal - discountAmount);
+  const taxableBase = Math.max(0, discountedSubtotal + packingCharge);
+  const isGstActive = !!shopTaxInfo?.gstEnabled;
+  const cgstRate = isGstActive ? (shopTaxInfo?.cgstRate ?? 2.5) : 0;
+  const sgstRate = isGstActive ? (shopTaxInfo?.sgstRate ?? 2.5) : 0;
+  const cgstAmount = isGstActive ? Math.round(taxableBase * (cgstRate / 100) * 100) / 100 : 0;
+  const sgstAmount = isGstActive ? Math.round(taxableBase * (sgstRate / 100) * 100) / 100 : 0;
+  const finalPayable = Math.round((taxableBase + cgstAmount + sgstAmount) * 100) / 100;
 
   useEffect(() => {
     if (effectiveOrderType === 'DINE_IN') {
@@ -231,6 +267,7 @@ export default function CartDrawer({ shop }: CartDrawerProps = {}) {
       // 1. Create order on backend (recalculates prices server-side)
       const checkoutPayload = {
         shopId,
+        branchId: branchId || undefined,
         orderType: effectiveOrderType,
         paymentMethod: selectedPaymentMode,
         tableNumber: effectiveOrderType === 'DINE_IN' && tableNumber ? tableNumber : undefined,
@@ -239,6 +276,8 @@ export default function CartDrawer({ shop }: CartDrawerProps = {}) {
         items: items.map((i) => ({
           productId: i.product.id,
           quantity: i.quantity,
+          selectedOptionIds: (i.selectedOptions || []).map((o) => o.optionId),
+          notes: i.notes || undefined,
         })),
         notes: notes.trim() || undefined,
         couponCode: appliedCoupon || undefined,
@@ -532,48 +571,62 @@ export default function CartDrawer({ shop }: CartDrawerProps = {}) {
               </div>
             ) : (
               <div className="space-y-2.5">
-                {items.map(({ product, quantity }) => (
-                  <div key={product.id} className="flex items-center justify-between gap-3 bg-white p-3.5 rounded-2xl border border-[#E8DFC8]/70 shadow-2xs">
-                    <div className="flex-1 min-w-0">
-                      <h4 className="font-display font-bold text-sm text-stone-900 truncate">
-                        {product.name}
-                      </h4>
-                      <p className="text-xs text-stone-500 mt-0.5">
-                        ₹{product.price} × {quantity}
-                      </p>
-                      <p className="text-sm font-display font-black text-emerald-700 mt-1">
-                        ₹{product.price * quantity}
-                      </p>
-                    </div>
+                {items.map((item) => {
+                  const key = item.lineKey || buildCartLineKey(item.product.id, item.selectedOptions, item.notes);
+                  const unitPrice = getCartItemUnitPrice(item);
+                  return (
+                    <div key={key} className="flex items-center justify-between gap-3 bg-white p-3.5 rounded-2xl border border-[#E8DFC8]/70 shadow-2xs">
+                      <div className="flex-1 min-w-0">
+                        <h4 className="font-display font-bold text-sm text-stone-900 truncate">
+                          {item.product.name}
+                        </h4>
+                        {item.selectedOptions && item.selectedOptions.length > 0 && (
+                          <p className="text-[11px] text-emerald-800 font-medium mt-0.5 line-clamp-2">
+                            {item.selectedOptions.map((o) => `${o.optionName}${o.extraPrice > 0 ? ` (+₹${o.extraPrice})` : ''}`).join(', ')}
+                          </p>
+                        )}
+                        {item.notes && (
+                          <p className="text-[11px] text-amber-700 italic mt-0.5 truncate">
+                            Note: &ldquo;{item.notes}&rdquo;
+                          </p>
+                        )}
+                        <p className="text-xs text-stone-500 mt-0.5">
+                          ₹{unitPrice} × {item.quantity}
+                        </p>
+                        <p className="text-sm font-display font-black text-emerald-700 mt-1">
+                          ₹{(unitPrice * item.quantity).toFixed(2)}
+                        </p>
+                      </div>
 
-                    {/* Quantity Stepper */}
-                    <div className="flex items-center space-x-1.5 bg-stone-100 rounded-xl p-1 border border-stone-200">
+                      {/* Quantity Stepper */}
+                      <div className="flex items-center space-x-1.5 bg-stone-100 rounded-xl p-1 border border-stone-200">
+                        <button
+                          onClick={() => updateQuantity(key, item.quantity - 1)}
+                          className="w-7 h-7 flex items-center justify-center text-stone-700 hover:bg-white rounded-lg transition cursor-pointer shadow-xs"
+                        >
+                          <Minus className="w-3.5 h-3.5" />
+                        </button>
+                        <span className="w-6 text-center text-xs font-black text-stone-900">
+                          {item.quantity}
+                        </span>
+                        <button
+                          onClick={() => updateQuantity(key, item.quantity + 1)}
+                          className="w-7 h-7 flex items-center justify-center text-stone-700 hover:bg-white rounded-lg transition cursor-pointer shadow-xs"
+                        >
+                          <Plus className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+
                       <button
-                        onClick={() => updateQuantity(product.id, quantity - 1)}
-                        className="w-7 h-7 flex items-center justify-center text-stone-700 hover:bg-white rounded-lg transition cursor-pointer shadow-xs"
+                        onClick={() => removeFromCart(key)}
+                        className="p-1.5 text-stone-400 hover:text-rose-600 transition cursor-pointer"
+                        title="Remove item"
                       >
-                        <Minus className="w-3.5 h-3.5" />
-                      </button>
-                      <span className="w-6 text-center text-xs font-black text-stone-900">
-                        {quantity}
-                      </span>
-                      <button
-                        onClick={() => updateQuantity(product.id, quantity + 1)}
-                        className="w-7 h-7 flex items-center justify-center text-stone-700 hover:bg-white rounded-lg transition cursor-pointer shadow-xs"
-                      >
-                        <Plus className="w-3.5 h-3.5" />
+                        <Trash2 className="w-4 h-4" />
                       </button>
                     </div>
-
-                    <button
-                      onClick={() => removeFromCart(product.id)}
-                      className="p-1.5 text-stone-400 hover:text-rose-600 transition cursor-pointer"
-                      title="Remove item"
-                    >
-                      <Trash2 className="w-4 h-4" />
-                    </button>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
             )}
 
@@ -773,6 +826,18 @@ export default function CartDrawer({ shop }: CartDrawerProps = {}) {
                       <span>Discount ({discountReason || appliedCoupon || 'Reward'})</span>
                     </span>
                     <span>-₹{discountAmount.toFixed(2)}</span>
+                  </div>
+                )}
+                {couponSuccessMsg && (
+                  <p className="text-[11px] font-bold text-emerald-700">{couponSuccessMsg}</p>
+                )}
+                {offerNotice && (
+                  <p className="text-[11px] font-semibold text-amber-700">{offerNotice}</p>
+                )}
+                {effectiveOrderType === 'TAKEAWAY' && packingCharge > 0 && (
+                  <div className="flex justify-between text-stone-700">
+                    <span>Packing charge (Takeaway)</span>
+                    <span className="font-bold">+₹{packingCharge.toFixed(2)}</span>
                   </div>
                 )}
                 {shopTaxInfo === null ? (

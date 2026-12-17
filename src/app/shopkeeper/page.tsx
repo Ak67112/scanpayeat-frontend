@@ -4,9 +4,10 @@ import React, { useState, useEffect, useMemo } from 'react';
 import { useAuth } from '../../context/AuthContext';
 import { shopkeeperApi } from '../../lib/api';
 import { getSocket, joinShopRoom } from '../../lib/socket';
-import { Order, OrderStatus, Product, Category, ShopkeeperStats, ShopQrAnalytics, TableBooking } from '../../types';
+import { Order, OrderStatus, Product, Category, ShopkeeperStats, ShopQrAnalytics, TableBooking, Branch } from '../../types';
 import { useRouter } from 'next/navigation';
 import ImageCropModal from '../../components/common/ImageCropModal';
+import BranchAndRulesManager from '../../components/shopkeeper/BranchAndRulesManager';
 import { encodeTableToken } from '../../lib/tableCrypto';
 import {
   ChefHat,
@@ -65,10 +66,11 @@ import {
   Mail,
   Crop,
   ShoppingBag,
+  Building2,
 } from 'lucide-react';
 import { ShopkeeperWallet, WalletTransaction, ShopGatewaySettings, ShopTaxSettings } from '../../types';
 
-type TabView = 'ORDERS' | 'TABLES' | 'PRODUCTS' | 'CATEGORIES' | 'STATS' | 'DISCOUNTS' | 'PROFILE' | 'WALLET' | 'TAX_SETTINGS';
+type TabView = 'ORDERS' | 'TABLES' | 'PRODUCTS' | 'CATEGORIES' | 'STATS' | 'DISCOUNTS' | 'BRANCH_RULES' | 'PROFILE' | 'WALLET' | 'TAX_SETTINGS';
 
 type DashboardFilterKey = 'ALL' | 'NEW' | 'COOKING' | 'READY' | 'COMPLETED';
 
@@ -150,6 +152,8 @@ export default function ShopkeeperDashboard() {
   const [products, setProducts] = useState<Product[]>([]);
   const [categories, setCategories] = useState<Category[]>([]);
   const [stats, setStats] = useState<ShopkeeperStats | null>(null);
+  const [branches, setBranches] = useState<Branch[]>([]);
+  const [activeBranchId, setActiveBranchId] = useState<number | null>(null);
 
   // QR Scan Analytics state
   const [qrAnalytics, setQrAnalytics] = useState<ShopQrAnalytics | null>(null);
@@ -589,6 +593,7 @@ export default function ShopkeeperDashboard() {
         taxRes,
         qrRes,
         bookingsRes,
+        branchesRes,
       ] = await Promise.all([
         shopkeeperApi.getOrders().catch(() => ({ orders: [] })),
         shopkeeperApi.getProducts().catch(() => ({ products: [] })),
@@ -601,7 +606,13 @@ export default function ShopkeeperDashboard() {
         shopkeeperApi.getTaxSettings().catch(() => null),
         shopkeeperApi.getQrAnalytics().catch(() => null),
         shopkeeperApi.getTableBookings().catch(() => ({ bookings: [] })),
+        shopkeeperApi.getBranches().catch(() => ({ branches: [] })),
       ]);
+
+      if (branchesRes?.branches && branchesRes.branches.length > 0) {
+        setBranches(branchesRes.branches);
+        setActiveBranchId((prev) => prev || branchesRes.branches[0].id);
+      }
 
       const incomingCats = Array.isArray(catsRes) ? catsRes : (catsRes?.categories || []);
       const incomingProds = Array.isArray(prodsRes) ? prodsRes : (prodsRes?.products || []);
@@ -2250,6 +2261,23 @@ export default function ShopkeeperDashboard() {
 
         <button
           onClick={() => {
+            setActiveTab('BRANCH_RULES');
+            setIsMobileSidebarOpen(false);
+          }}
+          className={`w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-xs font-bold transition cursor-pointer ${
+            activeTab === 'BRANCH_RULES'
+              ? 'bg-emerald-600 text-white shadow-md shadow-emerald-900/20'
+              : 'text-slate-300 hover:bg-slate-800/70 hover:text-white'
+          }`}
+        >
+          <div className="flex items-center space-x-3">
+            <Building2 className="w-4 h-4 text-emerald-400" />
+            <span>Branches &amp; Rules</span>
+          </div>
+        </button>
+
+        <button
+          onClick={() => {
             setActiveTab('PROFILE');
             setIsMobileSidebarOpen(false);
           }}
@@ -2464,6 +2492,7 @@ export default function ShopkeeperDashboard() {
                       {activeTab === 'CATEGORIES' && 'Menu Groupings & Order'}
                       {activeTab === 'STATS' && "Today, This Week & This Month's Sales Breakdown"}
                       {activeTab === 'DISCOUNTS' && 'Milestone Rewards & Promo Coupon Codes'}
+                      {activeTab === 'BRANCH_RULES' && 'Multi-Branch, Customizations, Packing & Table Photos'}
                       {activeTab === 'PROFILE' && 'Store Logo, Ambience Photos & Restaurant Story'}
                       {activeTab === 'WALLET' && 'Prepaid Balance & QR Payment Permission'}
                       {activeTab === 'TAX_SETTINGS' && 'Restaurant GSTIN & Tax Rates'}
@@ -2476,6 +2505,7 @@ export default function ShopkeeperDashboard() {
                     {activeTab === 'CATEGORIES' && 'Category Management'}
                     {activeTab === 'STATS' && 'Sales & Revenue Analytics'}
                     {activeTab === 'DISCOUNTS' && 'Discounts & Promotional Offers'}
+                    {activeTab === 'BRANCH_RULES' && 'Branches, Customizations & Rules'}
                     {activeTab === 'PROFILE' && 'Restaurant Profile & Ambience Gallery'}
                     {activeTab === 'WALLET' && 'Prepaid Wallet & QR Status'}
                     {activeTab === 'TAX_SETTINGS' && 'GST & Tax Settings'}
@@ -2491,6 +2521,20 @@ export default function ShopkeeperDashboard() {
 
             {/* Right: Actions, Search & Desktop Profile Trigger */}
             <div className="flex items-center gap-2 sm:gap-2.5 flex-wrap justify-start xl:justify-end">
+              {branches.length > 0 && (
+                <select
+                  value={activeBranchId || ''}
+                  onChange={(e) => setActiveBranchId(Number(e.target.value))}
+                  className="h-9 px-3 rounded-xl border border-slate-200 bg-white text-xs font-bold text-slate-800 focus:outline-hidden focus:ring-2 focus:ring-emerald-600"
+                  aria-label="Active Branch"
+                >
+                  {branches.map((br) => (
+                    <option key={br.id} value={br.id}>
+                      Branch: {br.name}
+                    </option>
+                  ))}
+                </select>
+              )}
               {(activeTab === 'ORDERS' || activeTab === 'PRODUCTS') && (
                 <div className="relative shrink-0">
                   <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-2.5" />
@@ -3493,12 +3537,24 @@ export default function ShopkeeperDashboard() {
                               {(order.items || []).map((item) => (
                                 <div
                                   key={item.id}
-                                  className="py-2 flex items-center justify-between text-xs"
+                                  className="py-2 flex items-start justify-between gap-2 text-xs"
                                 >
-                                  <span className="font-bold text-slate-900">
-                                    {item.productName}
-                                  </span>
-                                  <span className="font-extrabold bg-slate-100 text-slate-900 px-2.5 py-0.5 rounded-md border border-slate-200">
+                                  <div className="min-w-0">
+                                    <span className="font-bold text-slate-900 block">
+                                      {item.productName}
+                                    </span>
+                                    {Array.isArray(item.customizations) && item.customizations.length > 0 && (
+                                      <span className="text-[11px] font-semibold text-emerald-700 block">
+                                        {item.customizations.map((c) => c.optionName).join(', ')}
+                                      </span>
+                                    )}
+                                    {item.notes && (
+                                      <span className="text-[11px] italic text-amber-700 block">
+                                        Note: &ldquo;{item.notes}&rdquo;
+                                      </span>
+                                    )}
+                                  </div>
+                                  <span className="font-extrabold bg-slate-100 text-slate-900 px-2.5 py-0.5 rounded-md border border-slate-200 shrink-0">
                                     × {item.quantity}
                                   </span>
                                 </div>
@@ -5595,6 +5651,24 @@ export default function ShopkeeperDashboard() {
                 </div>
               </div>
             </div>
+          )}
+
+          {/* ================= BRANCHES & RULES ================= */}
+          {activeTab === 'BRANCH_RULES' && (
+            <BranchAndRulesManager
+              activeBranchId={activeBranchId}
+              branches={branches}
+              products={products}
+              onSelectBranch={(id) => setActiveBranchId(id)}
+              onBranchesChanged={() => {
+                shopkeeperApi
+                  .getBranches()
+                  .then((res) => {
+                    if (res?.branches) setBranches(res.branches);
+                  })
+                  .catch(() => {});
+              }}
+            />
           )}
 
           {/* ================= TAB 8: GST & TAX SETTINGS ================= */}

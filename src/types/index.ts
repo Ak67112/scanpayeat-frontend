@@ -124,18 +124,89 @@ export interface Category {
   createdAt: string;
 }
 
+export interface CustomizationOption {
+  id: number;
+  name: string;
+  extraPrice: number;
+  isAvailable: boolean;
+}
+
+export interface CustomizationGroup {
+  id: number;
+  name: string;
+  type: 'SINGLE' | 'MULTIPLE';
+  isMandatory: boolean;
+  minSelect: number;
+  maxSelect: number;
+  options: CustomizationOption[];
+  products?: Array<{ productId: number }>;
+}
+
+export interface SelectedCustomizationOption {
+  groupId: number;
+  groupName: string;
+  optionId: number;
+  optionName: string;
+  extraPrice: number;
+}
+
+export interface Branch {
+  id: number;
+  shopId: number;
+  name: string;
+  slug: string;
+  address?: string | null;
+  phone?: string | null;
+  hours?: string | null;
+  isActive: boolean;
+  isDefault: boolean;
+  hasDining: boolean;
+  tableCount: number;
+  hasTakeaway: boolean;
+}
+
+export interface PackingSettings {
+  branchId?: number;
+  enabled: boolean;
+  mode: 'FIXED' | 'ITEM_WISE';
+  amount: number;
+  qtyRule: 'PER_ORDER' | 'PER_UNIT' | 'PER_LINE';
+}
+
+export interface OfferItem {
+  id: number;
+  shopId: number;
+  branchId?: number | null;
+  title: string;
+  description?: string | null;
+  offerType: string;
+  discountType: 'PERCENT' | 'FIXED';
+  discountValue: number;
+  minOrderAmount: number;
+  maxDiscount?: number | null;
+  validDays: number[];
+  startAt?: string | null;
+  endAt?: string | null;
+  maxUsageCount?: number | null;
+  usageCount: number;
+  isActive: boolean;
+}
+
 export interface Product {
   id: number;
   shopId: number;
+  branchId?: number | null;
   categoryId: number;
   name: string;
   description?: string | null;
   price: number;
+  packingCharge?: number | null;
   imageUrl?: string | null;
   isAvailable: boolean;
   createdAt: string;
   updatedAt: string;
   category?: Category;
+  customizationGroups?: CustomizationGroup[];
 }
 
 export type OrderStatus = 'PENDING' | 'CONFIRMED' | 'PREPARING' | 'READY' | 'COMPLETED' | 'CANCELLED';
@@ -146,9 +217,13 @@ export interface OrderItem {
   orderId: number;
   productId: number;
   productName: string;
+  basePrice?: number;
+  optionsTotal?: number;
   unitPrice: number;
   quantity: number;
   lineTotal: number;
+  customizations?: SelectedCustomizationOption[] | null;
+  notes?: string | null;
 }
 
 export interface OrderStatusHistory {
@@ -230,14 +305,19 @@ export interface Order {
 }
 
 export interface CartItem {
+  lineKey?: string;
   product: Product;
   quantity: number;
+  selectedOptions?: SelectedCustomizationOption[];
+  notes?: string | null;
 }
 
 export interface TableAvailabilityItem {
+  id?: number;
   tableNumber: number;
   label: string;
   seats: number;
+  photoUrl?: string | null;
   status: 'AVAILABLE' | 'BOOKED' | 'OCCUPIED';
   bookingStatus?: string | null;
 }
@@ -245,6 +325,7 @@ export interface TableAvailabilityItem {
 export interface TableBooking {
   id: number;
   shopId: number;
+  branchId?: number | null;
   tableNumber: number;
   customerId?: number | null;
   customerName: string;
@@ -252,7 +333,11 @@ export interface TableBooking {
   guests: number;
   bookingDate: string;
   timeSlot: string;
-  status: 'CONFIRMED' | 'SEATED' | 'COMPLETED' | 'CANCELLED' | string;
+  bookingAmount?: number;
+  paymentStatus?: string;
+  status: 'PENDING_PAYMENT' | 'CONFIRMED' | 'SEATED' | 'COMPLETED' | 'CANCELLED' | 'EXPIRED' | 'REFUNDED' | string;
+  refundAmount?: number;
+  refundStatus?: string | null;
   notes?: string | null;
   createdAt: string;
   updatedAt: string;
@@ -351,8 +436,23 @@ export interface ShopRewardRule {
 
 export interface DiscountCheckResult {
   subtotal: number;
+  offerDiscount?: number;
+  couponDiscount?: number;
   discountAmount: number;
   finalAmount: number;
+  appliedOffer?: {
+    id: number;
+    title: string;
+    offerType: string;
+    discountType: string;
+    discountValue: number;
+    discountAmount: number;
+  } | null;
+  offerIneligibleNotices?: Array<{
+    offerId: number;
+    title: string;
+    reason: string;
+  }>;
   appliedCoupon?: {
     code: string;
     discountAmount: number;
@@ -360,6 +460,7 @@ export interface DiscountCheckResult {
     value: number;
   } | null;
   couponError?: string | null;
+  couponSuccessMessage?: string | null;
   milestone?: {
     active: boolean;
     todayCustomerNumber: number;

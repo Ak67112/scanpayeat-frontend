@@ -3,10 +3,11 @@
 import React, { useState, useEffect } from 'react';
 import { useParams, useSearchParams } from 'next/navigation';
 import { publicApi } from '../../../lib/api';
-import { Shop, Category, Product, Coupon } from '../../../types';
+import { Shop, Category, Product, Coupon, Branch, PackingSettings } from '../../../types';
 import ProductCard from '../../../components/shop/ProductCard';
 import CartDrawer from '../../../components/shop/CartDrawer';
 import TableBookingModal from '../../../components/shop/TableBookingModal';
+import CustomizationSheet from '../../../components/shop/CustomizationSheet';
 import { useCart } from '../../../context/CartContext';
 import { decodeTableToken, decodeTableTokenWithoutSlug } from '../../../lib/tableCrypto';
 import {
@@ -105,6 +106,11 @@ export default function ShopMenuPage() {
   const [hasPromptedMode, setHasPromptedMode] = useState(false);
   const [isMenuPopupOpen, setIsMenuPopupOpen] = useState(false);
   const [pickingTableInModal, setPickingTableInModal] = useState(false);
+  const [branches, setBranches] = useState<Branch[]>([]);
+  const [selectedBranchId, setSelectedBranchId] = useState<number | null>(null);
+  const [activeBranchName, setActiveBranchName] = useState<string | null>(null);
+  const [packingSettings, setPackingSettings] = useState<PackingSettings | null>(null);
+  const [customizingProduct, setCustomizingProduct] = useState<Product | null>(null);
 
   // Table QR Verification State
   const [verifiedTable, setVerifiedTable] = useState<string | null>(null);
@@ -218,6 +224,16 @@ export default function ShopMenuPage() {
       }
 
       setProducts(prodsList);
+      if (Array.isArray(data.branches)) {
+        setBranches(data.branches);
+      }
+      if (data.activeBranch) {
+        setSelectedBranchId(data.activeBranch.id);
+        setActiveBranchName(data.activeBranch.name);
+      }
+      if (data.packingSettings) {
+        setPackingSettings(data.packingSettings);
+      }
 
       if (highlightProductId) {
         setTimeout(() => {
@@ -272,7 +288,7 @@ export default function ShopMenuPage() {
       .catch(() => setCoupons([]));
 
     publicApi
-      .getShopMenu(effectiveSlug)
+      .getShopMenu(effectiveSlug, selectedBranchId)
       .then((data: any) => {
         applyMenuData(data);
         if (typeof window !== 'undefined') {
@@ -291,7 +307,7 @@ export default function ShopMenuPage() {
       .finally(() => {
         setIsLoading(false);
       });
-  }, [effectiveSlug]);
+  }, [effectiveSlug, selectedBranchId]);
 
   if (isLoading) {
     return (
@@ -363,7 +379,7 @@ export default function ShopMenuPage() {
 
   return (
     <div className="bg-[#FAF7F2] min-h-screen pb-32 overflow-x-clip w-full max-w-full text-[#18181B]">
-      <CartDrawer shop={shop} />
+      <CartDrawer shop={shop} packingSettings={packingSettings} />
 
       {/* Minimal Borderless Outlet Strip (No boxy card — Logo & Name are in the Sticky Header) */}
       <div className="max-w-6xl mx-auto px-4 sm:px-6 pt-3 pb-1">
@@ -434,6 +450,27 @@ export default function ShopMenuPage() {
           </div>
         </div>
 
+        {branches.length > 1 && (
+          <div className="mt-2.5 flex items-center gap-2 overflow-x-auto pb-1">
+            <span className="text-[11px] font-black uppercase tracking-wider text-stone-500 shrink-0">
+              Branch:
+            </span>
+            {branches.map((br) => (
+              <button
+                key={br.id}
+                type="button"
+                onClick={() => setSelectedBranchId(br.id)}
+                className={`min-h-[36px] px-3 py-1 rounded-full text-xs font-bold whitespace-nowrap border transition cursor-pointer ${
+                  selectedBranchId === br.id
+                    ? 'bg-emerald-700 text-white border-emerald-700'
+                    : 'bg-white text-stone-700 border-[#E8DFC8] hover:border-emerald-400'
+                }`}
+              >
+                {br.name}
+              </button>
+            ))}
+          </div>
+        )}
         {shop.isQrActive === false && (
           <div className="mt-2.5 p-3 bg-rose-50 border border-rose-200 text-rose-900 rounded-2xl text-xs font-semibold flex items-center gap-2">
             <AlertCircle className="w-4 h-4 text-rose-700 shrink-0" />
@@ -733,7 +770,10 @@ export default function ShopMenuPage() {
                           product={product}
                           shopId={shop.id}
                           shopSlug={shop.slug}
+                          branchId={selectedBranchId}
+                          branchName={activeBranchName}
                           isQrActive={shop.isQrActive !== false && shop.isOrderingEnabled !== false}
+                          onCustomize={(p) => setCustomizingProduct(p)}
                         />
                       </div>
                     ))}
@@ -750,7 +790,10 @@ export default function ShopMenuPage() {
                 product={product}
                 shopId={shop.id}
                 shopSlug={shop.slug}
+                branchId={selectedBranchId}
+                branchName={activeBranchName}
                 isQrActive={shop.isQrActive !== false && shop.isOrderingEnabled !== false}
+                onCustomize={(p) => setCustomizingProduct(p)}
               />
             ))}
           </div>
@@ -985,6 +1028,8 @@ export default function ShopMenuPage() {
       {shop.hasDining && (shop.tableCount || 0) > 0 && (
         <TableBookingModal
           shop={shop}
+          branchId={selectedBranchId}
+          branchName={activeBranchName}
           isOpen={showTableBookingModal}
           onClose={() => setShowTableBookingModal(false)}
           onBooked={(booking) => {
@@ -993,6 +1038,25 @@ export default function ShopMenuPage() {
           }}
         />
       )}
+
+      {/* Customization Bottom Sheet */}
+      <CustomizationSheet
+        product={customizingProduct}
+        isOpen={Boolean(customizingProduct)}
+        onClose={() => setCustomizingProduct(null)}
+        onConfirm={(prod, selectedOptions, itemNotes, qty) => {
+          addToCart(
+            prod,
+            shop.id,
+            shop.slug,
+            selectedOptions,
+            itemNotes || null,
+            qty,
+            selectedBranchId,
+            activeBranchName
+          );
+        }}
+      />
 
       {/* Photos & Story Modal (keeps menu clean on load) */}
       {isAmbienceOpen && (

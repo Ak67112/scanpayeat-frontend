@@ -9,7 +9,10 @@ interface ProductCardProps {
   product: Product;
   shopId: number;
   shopSlug: string;
+  branchId?: number | null;
+  branchName?: string | null;
   isQrActive?: boolean;
+  onCustomize?: (product: Product) => void;
 }
 
 function optimizeFoodImageUrl(url?: string | null): string {
@@ -24,10 +27,14 @@ export default function ProductCard({
   product,
   shopId,
   shopSlug,
+  branchId = null,
+  branchName = null,
   isQrActive = true,
+  onCustomize,
 }: ProductCardProps) {
   const { addToCart, updateQuantity, getItemQuantity } = useCart();
   const quantity = getItemQuantity(product.id);
+  const hasCustomizations = Boolean(product.customizationGroups && product.customizationGroups.length > 0);
   const optimizedSrc = optimizeFoodImageUrl(product.imageUrl);
   const isNonVeg = (() => {
     const text = `${product.name} ${product.description || ''}`.toLowerCase();
@@ -76,6 +83,11 @@ export default function ProductCard({
             {product.description}
           </p>
         )}
+        {hasCustomizations && (
+          <span className="inline-block mt-1.5 text-[10px] font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-full">
+            Customisable
+          </span>
+        )}
       </div>
 
       {/* Right: Square Thumbnail + Overlapping ADD / Stepper */}
@@ -123,7 +135,13 @@ export default function ProductCard({
               <span className="text-xs font-black text-emerald-700">{quantity}</span>
               <button
                 type="button"
-                onClick={() => updateQuantity(product.id, quantity + 1)}
+                onClick={() => {
+                  if (hasCustomizations && onCustomize) {
+                    onCustomize(product);
+                  } else {
+                    updateQuantity(product.id, quantity + 1);
+                  }
+                }}
                 className="w-7 h-7 flex items-center justify-center text-emerald-700 hover:bg-emerald-50 rounded-lg transition cursor-pointer"
                 aria-label="Increase quantity"
               >
@@ -133,7 +151,13 @@ export default function ProductCard({
           ) : (
             <button
               type="button"
-              onClick={() => addToCart(product, shopId, shopSlug)}
+              onClick={() => {
+                if (hasCustomizations && onCustomize) {
+                  onCustomize(product);
+                } else {
+                  addToCart(product, shopId, shopSlug, [], null, 1, branchId, branchName);
+                }
+              }}
               className="w-full h-9 bg-white hover:bg-emerald-50 text-emerald-700 border border-stone-200 hover:border-emerald-500 text-xs font-black uppercase tracking-wider rounded-xl shadow-md transition flex items-center justify-center gap-1 cursor-pointer active:scale-95"
             >
               <span>ADD</span>

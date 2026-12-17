@@ -8,9 +8,7 @@ import {
   Users,
   CheckCircle2,
   Loader2,
-  Utensils,
   AlertCircle,
-  LayoutGrid,
 } from 'lucide-react';
 import { publicApi } from '../../lib/api';
 import { Shop, TableAvailabilityItem, TableBooking } from '../../types';
@@ -18,6 +16,8 @@ import { useAuth } from '../../context/AuthContext';
 
 interface TableBookingModalProps {
   shop: Shop;
+  branchId?: number | null;
+  branchName?: string | null;
   isOpen: boolean;
   onClose: () => void;
   onBooked?: (booking: TableBooking) => void;
@@ -68,6 +68,8 @@ function isSlotInPast(slot: string, dateStr: string): boolean {
 
 export default function TableBookingModal({
   shop,
+  branchId = null,
+  branchName = null,
   isOpen,
   onClose,
   onBooked,
@@ -77,6 +79,9 @@ export default function TableBookingModal({
   const [bookingDate, setBookingDate] = useState(getTodayDateString());
   const [timeSlot, setTimeSlot] = useState('07:30 PM');
   const [tables, setTables] = useState<TableAvailabilityItem[]>([]);
+  const [minBookingAmount, setMinBookingAmount] = useState<number>(0);
+  const [refundPolicy, setRefundPolicy] = useState<string>('FULL');
+  const [resolvedBranchName, setResolvedBranchName] = useState<string>(branchName || 'Main Branch');
   const [selectedTable, setSelectedTable] = useState<number | null>(initialSelectedTable);
   const [guests, setGuests] = useState(2);
   const [customerName, setCustomerName] = useState('');
@@ -85,6 +90,7 @@ export default function TableBookingModal({
 
   const [isLoadingTables, setIsLoadingTables] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [isCancelling, setIsCancelling] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
   const [confirmedBooking, setConfirmedBooking] = useState<TableBooking | null>(null);
 
@@ -103,11 +109,13 @@ export default function TableBookingModal({
     setErrorMsg('');
 
     publicApi
-      .getTableAvailability(shop.slug, bookingDate, timeSlot)
+      .getTableAvailability(shop.slug, bookingDate, timeSlot, branchId)
       .then((res) => {
         if (!cancelled) {
           setTables(res.tables || []);
-          // Clear selected table if it is already booked/occupied for the chosen slot
+          setMinBookingAmount(Number(res.bookingSettings?.minBookingAmount || 0));
+          setRefundPolicy(res.bookingSettings?.refundPolicy || 'FULL');
+          if (res.branch?.name) setResolvedBranchName(res.branch.name);
           if (selectedTable) {
             const match = (res.tables || []).find((t) => t.tableNumber === selectedTable);
             if (!match || match.status !== 'AVAILABLE') {
@@ -128,32 +136,20 @@ export default function TableBookingModal({
     return () => {
       cancelled = true;
     };
-  }, [isOpen, shop.slug, shop.hasDining, bookingDate, timeSlot]);
+  }, [isOpen, shop.slug, shop.hasDining, bookingDate, timeSlot, branchId]);
 
-  const dateChips = Array.from({ length: 6 }, (_, i) => formatDateOffset(i));
-  const visibleSlots = TIME_SLOTS.filter((slot) => !isSlotInPast(slot, bookingDate));
+  if (!isOpen) return null;
 
-  useEffect(() => {
-    if (visibleSlots.length === 0) {
-      setSelectedTable(null);
-    } else if (!visibleSlots.includes(timeSlot)) {
-      setTimeSlot(visibleSlots[0]);
-    }
-  }, [bookingDate, visibleSlots, timeSlot]);
-
-  if (!isOpen || !shop.hasDining) return null;
-
-  const availableCount = tables.filter((t) => t.status === 'AVAILABLE' && t.seats >= guests).length;
-  const bookedCount = tables.filter((t) => t.status !== 'AVAILABLE').length;
+  const dateOptions = [formatDateOffset(0), formatDateOffset(1), formatDateOffset(2)];
 
   const handleConfirmBooking = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!selectedTable) {
-      setErrorMsg('Please select an available table from the floor preview.');
+      setErrorMsg('Please select an available table.');
       return;
     }
     if (!customerName.trim() || !customerPhone.trim()) {
-      setErrorMsg('Please enter your name and mobile number.');
+      setErrorMsg('Please enter your name and 10-digit mobile number.');
       return;
     }
 
@@ -162,6 +158,7 @@ export default function TableBookingModal({
     try {
       const res = await publicApi.bookDiningTable(shop.slug, {
         tableNumber: selectedTable,
+        branchId: branchId || undefined,
         customerName: customerName.trim(),
         customerPhone: customerPhone.trim(),
         guests,
@@ -169,355 +166,378 @@ export default function TableBookingModal({
         timeSlot,
         notes: notes.trim() || undefined,
       });
+
+      if (res.requiresPayment && res.razorpayOrderId && res.key) {
+        const RazorpaySDK = (window as any).Razorpay;
+        if (!RazorpaySDK) {
+          await publicApi.failTableBooking(shop.slug, res.booking.id).catch(() => {});
+          setErrorMsg('Payment gateway is loading. Please try again.');
+          setIsSubmitting(false);
+          return;
+        }
+
+        const rzp = new RazorpaySDK({
+          key: res.key,
+          amount: Math.round(Number(res.amount || minBookingAmount) * 100),
+          currency: res.currency || 'INR',
+          name: shop.name,
+          description: `Table #${selectedTable} Pre-Booking (${resolvedBranchName})`,
+          order_id: res.razorpayOrderId,
+          prefill: {
+            name: customerName.trim(),
+            contact: customerPhone.trim(),
+          },
+          theme: { color: '#047857' },
+          handler: async (response: any) => {
+            try {
+              const verified = await publicApi.verifyTableBooking(shop.slug, {
+                bookingId: res.booking.id,
+                razorpay_order_id: response.razorpay_order_id,
+                razorpay_payment_id: response.razorpay_payment_id,
+                razorpay_signature: response.razorpay_signature,
+              });
+              setConfirmedBooking(verified.booking);
+              if (onBooked) onBooked(verified.booking);
+            } catch (err: any) {
+              setErrorMsg(err.message || 'Payment verification failed');
+            } finally {
+              setIsSubmitting(false);
+            }
+          },
+          modal: {
+            ondismiss: async () => {
+              await publicApi.failTableBooking(shop.slug, res.booking.id).catch(() => {});
+              setErrorMsg('Payment cancelled. Table slot has been released.');
+              setIsSubmitting(false);
+            },
+          },
+        });
+
+        rzp.on('payment.failed', async () => {
+          await publicApi.failTableBooking(shop.slug, res.booking.id).catch(() => {});
+          setErrorMsg('Payment failed. Table slot has been released.');
+          setIsSubmitting(false);
+        });
+
+        rzp.open();
+        return;
+      }
+
       setConfirmedBooking(res.booking);
-      onBooked?.(res.booking);
+      if (onBooked) onBooked(res.booking);
+      setIsSubmitting(false);
     } catch (err: any) {
-      setErrorMsg(err.message || 'Table booking failed. Please try another table or slot.');
-    } finally {
+      setErrorMsg(err.message || 'Could not complete table booking.');
       setIsSubmitting(false);
     }
   };
 
-  return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-950/75 backdrop-blur-xs">
-      <div className="bg-white rounded-3xl w-full max-w-2xl shadow-2xl border border-[#E8DFC8] max-h-[92vh] flex flex-col overflow-hidden animate-in zoom-in-95 duration-200">
-        {/* Top Header */}
-        <div className="p-5 sm:p-6 bg-gradient-to-r from-emerald-900 via-emerald-800 to-emerald-950 text-white flex items-center justify-between shrink-0">
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-2xl bg-white/15 backdrop-blur-xs flex items-center justify-center border border-white/25">
-              <Utensils className="w-5 h-5 text-emerald-200" />
-            </div>
-            <div>
-              <div className="flex items-center gap-2">
-                <h2 className="text-base sm:text-lg font-black font-display tracking-tight">
-                  Reserve Table
-                </h2>
-                <span className="text-[10px] font-black uppercase px-2 py-0.5 rounded-full bg-white/15 text-emerald-100 border border-white/25">
-                  Live Map
-                </span>
-              </div>
-              <p className="text-xs text-emerald-100/90 mt-0.5">
-                {shop.name} • Pick your preferred table
-              </p>
-            </div>
-          </div>
+  const handleCancelConfirmed = async () => {
+    if (!confirmedBooking) return;
+    setIsCancelling(true);
+    try {
+      const res = await publicApi.cancelTableBooking(shop.slug, confirmedBooking.id, {
+        customerPhone,
+        reason: 'Cancelled by customer',
+      });
+      setConfirmedBooking(res.booking);
+    } catch (err: any) {
+      setErrorMsg(err.message || 'Could not cancel booking');
+    } finally {
+      setIsCancelling(false);
+    }
+  };
 
+  return (
+    <div
+      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/55 backdrop-blur-xs"
+      onClick={onClose}
+    >
+      <div
+        className="w-full sm:max-w-lg bg-[#FAF7F2] rounded-t-3xl sm:rounded-3xl shadow-2xl border border-[#E8DFC8] max-h-[92vh] flex flex-col overflow-hidden"
+        onClick={(e) => e.stopPropagation()}
+      >
+        {/* Emerald Header (Page 6 Wireframe) */}
+        <div className="bg-gradient-to-r from-emerald-900 via-emerald-800 to-emerald-900 text-white px-5 py-4 flex items-center justify-between">
+          <div>
+            <h2 className="text-lg font-black tracking-tight">Book a Table</h2>
+            <p className="text-xs text-emerald-100 font-medium">
+              {shop.name} • Branch: {resolvedBranchName}
+            </p>
+          </div>
           <button
             type="button"
-            onClick={() => {
-              setConfirmedBooking(null);
-              onClose();
-            }}
-            className="p-2 rounded-full bg-white/10 hover:bg-white/20 text-white transition cursor-pointer"
+            onClick={onClose}
+            className="w-11 h-11 rounded-full bg-white/15 hover:bg-white/25 text-white flex items-center justify-center transition cursor-pointer"
+            aria-label="Close table booking"
           >
-            <X className="w-4 h-4" />
+            <X className="w-5 h-5" />
           </button>
         </div>
 
-        {/* Modal Body */}
-        <div className="p-5 sm:p-6 overflow-y-auto flex-1 space-y-5 bg-[#FAF7F2]">
+        {/* Body */}
+        <div className="flex-1 overflow-y-auto p-4 sm:p-5 space-y-4">
           {confirmedBooking ? (
-            <div className="bg-white rounded-3xl p-6 sm:p-8 border-2 border-emerald-200 text-center space-y-4 shadow-sm">
-              <div className="w-16 h-16 rounded-full bg-emerald-100 text-emerald-700 flex items-center justify-center mx-auto">
-                <CheckCircle2 className="w-9 h-9" />
+            <div className="bg-white rounded-2xl border border-[#E8DFC8] p-6 text-center space-y-4">
+              <div className="w-14 h-14 rounded-full bg-emerald-100 text-emerald-700 flex items-center justify-center mx-auto">
+                <CheckCircle2 className="w-8 h-8" />
               </div>
               <div>
-                <span className="text-[11px] font-black uppercase tracking-wider text-emerald-700 bg-emerald-50 px-3 py-1 rounded-full border border-emerald-200">
-                  Table Reserved
-                </span>
-                <h3 className="text-2xl font-black text-slate-900 font-display mt-2">
-                  Table #{confirmedBooking.tableNumber} Booked!
+                <h3 className="text-lg font-black text-stone-900">
+                  {confirmedBooking.status === 'CANCELLED'
+                    ? 'Booking Cancelled'
+                    : `Table #${confirmedBooking.tableNumber} Confirmed`}
                 </h3>
                 <p className="text-xs text-stone-600 mt-1">
-                  Booking #{confirmedBooking.id} confirmed for {confirmedBooking.customerName}
+                  {confirmedBooking.bookingDate} at {confirmedBooking.timeSlot} • {confirmedBooking.guests} Guests
                 </p>
+                {Number(confirmedBooking.bookingAmount || 0) > 0 && (
+                  <p className="text-xs font-bold text-emerald-800 mt-1">
+                    Booking Deposit: ₹{Number(confirmedBooking.bookingAmount)} ({confirmedBooking.paymentStatus})
+                  </p>
+                )}
+                {confirmedBooking.status === 'CANCELLED' &&
+                  Number(confirmedBooking.refundAmount || 0) > 0 && (
+                    <p className="text-xs font-bold text-amber-700 mt-1">
+                      Refund ₹{Number(confirmedBooking.refundAmount)} ({confirmedBooking.refundStatus})
+                    </p>
+                  )}
               </div>
 
-              <div className="bg-stone-50 rounded-2xl p-4 border border-stone-200 grid grid-cols-3 gap-2 text-xs">
-                <div>
-                  <span className="text-[10px] font-bold text-stone-400 uppercase block">Date</span>
-                  <span className="font-black text-slate-900">{confirmedBooking.bookingDate}</span>
-                </div>
-                <div>
-                  <span className="text-[10px] font-bold text-stone-400 uppercase block">Time Slot</span>
-                  <span className="font-black text-slate-900">{confirmedBooking.timeSlot}</span>
-                </div>
-                <div>
-                  <span className="text-[10px] font-bold text-stone-400 uppercase block">Guests</span>
-                  <span className="font-black text-slate-900">{confirmedBooking.guests} People</span>
-                </div>
+              <div className="flex flex-col sm:flex-row gap-2.5 pt-2">
+                {confirmedBooking.status !== 'CANCELLED' && (
+                  <button
+                    type="button"
+                    disabled={isCancelling}
+                    onClick={handleCancelConfirmed}
+                    className="flex-1 h-11 rounded-xl border border-rose-200 bg-rose-50 text-rose-700 text-xs font-bold hover:bg-rose-100 transition cursor-pointer"
+                  >
+                    {isCancelling ? 'Cancelling...' : `Cancel Booking (${refundPolicy} Refund)`}
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => {
+                    setConfirmedBooking(null);
+                    onClose();
+                  }}
+                  className="flex-1 h-11 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-black transition cursor-pointer"
+                >
+                  Done
+                </button>
               </div>
-
-              <button
-                type="button"
-                onClick={() => {
-                  setConfirmedBooking(null);
-                  onClose();
-                }}
-                className="w-full py-3 bg-emerald-600 hover:bg-emerald-700 text-white font-black text-xs uppercase tracking-wider rounded-xl shadow-md transition cursor-pointer"
-              >
-                Done &amp; Continue Ordering
-              </button>
             </div>
           ) : (
-            <form onSubmit={handleConfirmBooking} className="space-y-5">
-              {/* Date Chips & Guest Count */}
-              <div className="bg-white rounded-2xl p-4 border border-[#E8DFC8] space-y-3.5 shadow-2xs">
-                <div>
-                  <label className="flex items-center gap-1.5 text-[11px] font-black text-stone-700 uppercase tracking-wider mb-2">
-                    <Calendar className="w-3.5 h-3.5 text-emerald-700" />
-                    <span>Dining Date</span>
-                  </label>
-                  <div className="flex gap-2 overflow-x-auto pb-1 scrollbar-none">
-                    {dateChips.map((chip) => (
-                      <button
-                        key={chip.value}
-                        type="button"
-                        onClick={() => setBookingDate(chip.value)}
-                        className={`px-3.5 py-2 rounded-xl text-xs font-extrabold whitespace-nowrap border transition cursor-pointer ${
-                          bookingDate === chip.value
-                            ? 'bg-emerald-700 text-white border-emerald-700 shadow-xs'
-                            : 'bg-[#FAF7F2] text-stone-700 border-[#E8DFC8] hover:border-emerald-400'
-                        }`}
-                      >
-                        {chip.label}
-                      </button>
-                    ))}
-                  </div>
+            <form id="table-booking-form" onSubmit={handleConfirmBooking} className="space-y-4">
+              {errorMsg && (
+                <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-semibold flex items-center gap-2">
+                  <AlertCircle className="w-4 h-4 shrink-0" />
+                  <span>{errorMsg}</span>
+                </div>
+              )}
+
+              {/* Date & Time */}
+              <div className="bg-white rounded-2xl border border-[#E8DFC8] p-4 space-y-3">
+                <div className="flex items-center gap-1.5 text-xs font-black text-stone-900 uppercase tracking-wider">
+                  <Calendar className="w-3.5 h-3.5 text-emerald-700" />
+                  <span>Date &amp; Time</span>
                 </div>
 
-                <div>
-                  <label className="flex items-center gap-1.5 text-[11px] font-black text-stone-700 uppercase tracking-wider mb-2">
-                    <Users className="w-3.5 h-3.5 text-emerald-700" />
-                    <span>Party Size</span>
-                  </label>
-                  <div className="flex flex-wrap gap-2">
-                    {[
-                      { label: '2 Guests', value: 2 },
-                      { label: '4 Guests', value: 4 },
-                      { label: '6 Guests', value: 6 },
-                    ].map((opt) => (
-                      <button
-                        key={opt.value}
-                        type="button"
-                        onClick={() => setGuests(opt.value)}
-                        className={`px-3.5 py-1.5 rounded-xl text-xs font-extrabold border transition cursor-pointer ${
-                          guests === opt.value
-                            ? 'bg-stone-900 text-white border-stone-900 shadow-xs'
-                            : 'bg-[#FAF7F2] text-stone-700 border-[#E8DFC8] hover:border-emerald-400'
-                        }`}
-                      >
-                        {opt.label}
-                      </button>
-                    ))}
-                  </div>
+                <div className="flex gap-2 overflow-x-auto pb-1">
+                  {dateOptions.map((d) => (
+                    <button
+                      key={d.value}
+                      type="button"
+                      onClick={() => setBookingDate(d.value)}
+                      className={`min-h-[44px] px-4 rounded-xl text-xs font-bold whitespace-nowrap transition cursor-pointer border ${
+                        bookingDate === d.value
+                          ? 'bg-emerald-700 text-white border-emerald-700 shadow-xs'
+                          : 'bg-[#FAF7F2] text-stone-700 border-[#E8DFC8] hover:border-emerald-400'
+                      }`}
+                    >
+                      {d.label}
+                    </button>
+                  ))}
                 </div>
 
-                <div>
-                  <label className="flex items-center gap-1.5 text-[11px] font-black text-stone-700 uppercase tracking-wider mb-2">
-                    <Clock className="w-3.5 h-3.5 text-emerald-700" />
-                    <span>Select Arrival Slot</span>
-                  </label>
-                  {visibleSlots.length === 0 ? (
-                    <p className="text-xs font-semibold text-amber-800 bg-amber-50 border border-amber-200 px-3 py-2 rounded-xl">
-                      All slots for today have passed. Please pick Tomorrow above.
-                    </p>
-                  ) : (
-                    <div className="flex flex-wrap gap-2">
-                      {visibleSlots.map((slot) => (
-                        <button
-                          key={slot}
-                          type="button"
-                          onClick={() => setTimeSlot(slot)}
-                          className={`px-3 py-1.5 rounded-xl text-xs font-bold border transition cursor-pointer ${
-                            timeSlot === slot
-                              ? 'bg-emerald-700 text-white border-emerald-700 shadow-xs'
-                              : 'bg-white text-stone-700 border-[#E8DFC8] hover:border-emerald-400'
-                          }`}
-                        >
-                          {slot}
-                        </button>
-                      ))}
-                    </div>
-                  )}
+                <div className="flex gap-2 flex-wrap">
+                  {TIME_SLOTS.map((slot) => {
+                    const past = isSlotInPast(slot, bookingDate);
+                    return (
+                      <button
+                        key={slot}
+                        type="button"
+                        disabled={past}
+                        onClick={() => setTimeSlot(slot)}
+                        className={`min-h-[38px] px-3 rounded-xl text-xs font-bold transition border ${
+                          past
+                            ? 'bg-stone-100 text-stone-400 border-stone-200 cursor-not-allowed'
+                            : timeSlot === slot
+                            ? 'bg-emerald-700 text-white border-emerald-700 cursor-pointer'
+                            : 'bg-white text-stone-700 border-[#E8DFC8] hover:border-emerald-400 cursor-pointer'
+                        }`}
+                      >
+                        {slot}
+                      </button>
+                    );
+                  })}
                 </div>
               </div>
 
-              {/* BookMyShow-style Interactive Floor Preview */}
-              <div className="bg-white rounded-2xl p-4 sm:p-5 border border-[#E8DFC8] space-y-4 shadow-2xs">
-                <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-stone-100">
-                  <div>
-                    <h3 className="text-xs sm:text-sm font-black text-slate-900 font-display uppercase tracking-wide flex items-center gap-1.5">
-                      <LayoutGrid className="w-4 h-4 text-emerald-700" />
-                      <span>Dining Hall Floor Preview</span>
-                    </h3>
-                    <p className="text-[11px] text-stone-500">
-                      {availableCount} available • {bookedCount} booked/occupied
-                    </p>
-                  </div>
-
-                  {/* Legend */}
-                  <div className="flex items-center gap-3 text-[10px] font-bold">
-                    <span className="flex items-center gap-1 text-emerald-700">
-                      <span className="w-3 h-3 rounded bg-emerald-100 border-2 border-emerald-500 inline-block" />
-                      Available
-                    </span>
-                    <span className="flex items-center gap-1 text-amber-800">
-                      <span className="w-3 h-3 rounded bg-amber-500 border-2 border-amber-700 inline-block" />
-                      Selected
-                    </span>
-                    <span className="flex items-center gap-1 text-stone-500">
-                      <span className="w-3 h-3 rounded bg-stone-200 border-2 border-stone-400 inline-block" />
-                      Booked
-                    </span>
-                  </div>
-                </div>
-
-                {/* Kitchen / Stage Indicator (BookMyShow "Screen This Way" style) */}
-                <div className="mx-auto max-w-xs text-center">
-                  <div className="h-2 bg-gradient-to-r from-transparent via-amber-400 to-transparent rounded-full mb-1" />
-                  <span className="text-[10px] font-black uppercase tracking-widest text-stone-400">
-                    Open Kitchen &amp; Main Entrance Side
+              {/* 2-Column Visual Table Picker with Photos */}
+              <div className="bg-white rounded-2xl border border-[#E8DFC8] p-4 space-y-3">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-black text-stone-900 uppercase tracking-wider flex items-center gap-1.5">
+                    <Clock className="w-3.5 h-3.5 text-emerald-700" />
+                    <span>Choose your table</span>
+                  </span>
+                  <span className="text-[11px] font-semibold text-stone-500">
+                    {tables.filter((t) => t.status === 'AVAILABLE').length} available
                   </span>
                 </div>
 
                 {isLoadingTables ? (
-                  <div className="py-10 flex flex-col items-center justify-center text-stone-500 gap-2">
-                    <Loader2 className="w-6 h-6 animate-spin text-emerald-700" />
-                    <span className="text-xs font-bold">Checking live table availability...</span>
+                  <div className="grid grid-cols-2 gap-3">
+                    {[1, 2, 3, 4].map((n) => (
+                      <div key={n} className="h-32 rounded-2xl bg-stone-100 animate-pulse" />
+                    ))}
                   </div>
                 ) : (
-                  <div className="space-y-4 pt-1">
-                    {[
-                      { title: '2-Seaters', seats: 2 },
-                      { title: '4-Seaters', seats: 4 },
-                      { title: 'Family 6+', seats: 6 },
-                    ].map((group) => {
-                      const groupTables = tables.filter((t) => t.seats === group.seats);
-                      if (groupTables.length === 0) return null;
+                  <div className="grid grid-cols-2 gap-3">
+                    {tables.map((t) => {
+                      const available = t.status === 'AVAILABLE';
+                      const isSelected = selectedTable === t.tableNumber;
                       return (
-                        <div key={group.title} className="space-y-2">
-                          <div className="text-[10px] font-black uppercase tracking-wider text-stone-500">
-                            {group.title}
+                        <button
+                          key={t.tableNumber}
+                          type="button"
+                          disabled={!available}
+                          onClick={() => setSelectedTable(t.tableNumber)}
+                          className={`rounded-2xl overflow-hidden border-2 text-left transition ${
+                            !available
+                              ? 'opacity-60 border-stone-200 bg-stone-50 cursor-not-allowed'
+                              : isSelected
+                              ? 'border-emerald-700 ring-2 ring-emerald-500/25 bg-emerald-50/40 cursor-pointer'
+                              : 'border-[#E8DFC8] bg-white hover:border-emerald-400 cursor-pointer'
+                          }`}
+                        >
+                          <div className="h-24 w-full bg-emerald-50 overflow-hidden relative">
+                            <img
+                              src={t.photoUrl || '/default-table.svg'}
+                              alt={t.label}
+                              loading="lazy"
+                              className={`w-full h-full object-cover ${!available ? 'grayscale' : ''}`}
+                              onError={(e) => {
+                                (e.target as HTMLImageElement).src = '/default-table.svg';
+                              }}
+                            />
+                            {!available && (
+                              <span className="absolute top-2 right-2 text-[10px] font-black bg-rose-600 text-white px-2 py-0.5 rounded-full">
+                                {t.status === 'BOOKED' ? 'Booked' : 'Occupied'}
+                              </span>
+                            )}
                           </div>
-                          <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-5 gap-2.5">
-                            {groupTables.map((tbl) => {
-                              const fitsGroup = tbl.seats >= guests;
-                              const isAvailable = tbl.status === 'AVAILABLE' && fitsGroup;
-                              const isSelected = selectedTable === tbl.tableNumber;
-
-                              return (
-                                <button
-                                  key={tbl.tableNumber}
-                                  type="button"
-                                  disabled={!isAvailable}
-                                  onClick={() => setSelectedTable(tbl.tableNumber)}
-                                  className={`relative p-3 rounded-2xl border-2 flex flex-col items-center justify-center gap-1 transition-all ${
-                                    isSelected
-                                      ? 'bg-emerald-700 text-white border-emerald-900 shadow-lg scale-105 cursor-pointer'
-                                      : isAvailable
-                                      ? 'bg-emerald-50/70 hover:bg-emerald-100 text-emerald-950 border-emerald-400 hover:border-emerald-600 cursor-pointer'
-                                      : 'bg-stone-100 text-stone-400 border-stone-200 cursor-not-allowed opacity-65'
-                                  }`}
-                                >
-                                  <span className="font-display font-black text-base leading-none">
-                                    {tbl.label}
-                                  </span>
-                                  <span
-                                    className={`text-[9px] font-bold uppercase ${
-                                      isSelected
-                                        ? 'text-emerald-100'
-                                        : isAvailable
-                                        ? 'text-emerald-700'
-                                        : 'text-stone-400'
-                                    }`}
-                                  >
-                                    {isSelected
-                                      ? 'Selected'
-                                      : tbl.status !== 'AVAILABLE'
-                                      ? tbl.status
-                                      : !fitsGroup
-                                      ? 'Too Small'
-                                      : `${tbl.seats} Seats`}
-                                  </span>
-                                </button>
-                              );
-                            })}
+                          <div className="p-2.5 flex items-center justify-between">
+                            <div>
+                              <p className="text-xs font-black text-stone-900">{t.label}</p>
+                              <p className="text-[11px] font-medium text-stone-500">
+                                {t.seats} seats
+                              </p>
+                            </div>
+                            {isSelected && (
+                              <CheckCircle2 className="w-4 h-4 text-emerald-700 shrink-0" />
+                            )}
                           </div>
-                        </div>
+                        </button>
                       );
                     })}
                   </div>
                 )}
               </div>
 
-              {/* Guest Info */}
-              <div className="bg-white rounded-2xl p-4 border border-[#E8DFC8] space-y-3 shadow-2xs">
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  <div>
-                    <label className="block text-[11px] font-black text-stone-700 uppercase tracking-wider mb-1">
-                      Guest Name *
-                    </label>
-                    <input
-                      type="text"
-                      required
-                      value={customerName}
-                      onChange={(e) => setCustomerName(e.target.value)}
-                      placeholder="Your name"
-                      className="w-full text-xs px-3.5 py-2.5 bg-[#FAF7F2] border border-[#E8DFC8] rounded-xl text-slate-900 font-medium focus:outline-hidden focus:ring-2 focus:ring-emerald-700"
-                    />
+              {/* Guest Details */}
+              <div className="bg-white rounded-2xl border border-[#E8DFC8] p-4 space-y-3">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-black text-stone-900 uppercase tracking-wider flex items-center gap-1.5">
+                    <Users className="w-3.5 h-3.5 text-emerald-700" />
+                    <span>Guest Details</span>
+                  </span>
+                  <div className="flex items-center gap-1.5">
+                    {[1, 2, 4, 6].map((g) => (
+                      <button
+                        key={g}
+                        type="button"
+                        onClick={() => setGuests(g)}
+                        className={`px-2.5 py-1 rounded-lg text-xs font-bold border cursor-pointer ${
+                          guests === g
+                            ? 'bg-emerald-700 text-white border-emerald-700'
+                            : 'bg-[#FAF7F2] text-stone-700 border-[#E8DFC8]'
+                        }`}
+                      >
+                        {g}
+                      </button>
+                    ))}
                   </div>
-                  <div>
-                    <label className="block text-[11px] font-black text-stone-700 uppercase tracking-wider mb-1">
-                      Mobile Number *
-                    </label>
-                    <input
-                      type="tel"
-                      required
-                      value={customerPhone}
-                      onChange={(e) => setCustomerPhone(e.target.value)}
-                      placeholder="10-digit mobile number"
-                      className="w-full text-xs px-3.5 py-2.5 bg-[#FAF7F2] border border-[#E8DFC8] rounded-xl text-slate-900 font-medium focus:outline-hidden focus:ring-2 focus:ring-emerald-700"
-                    />
-                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  <input
+                    type="text"
+                    required
+                    value={customerName}
+                    onChange={(e) => setCustomerName(e.target.value)}
+                    placeholder="Your Name *"
+                    className="w-full min-h-[44px] text-xs px-3 py-2.5 rounded-xl border border-[#E8DFC8] bg-[#FAF7F2] text-stone-900 focus:outline-hidden focus:ring-2 focus:ring-emerald-600"
+                  />
+                  <input
+                    type="tel"
+                    inputMode="numeric"
+                    maxLength={10}
+                    required
+                    value={customerPhone}
+                    onChange={(e) => setCustomerPhone(e.target.value.replace(/\D/g, '').slice(0, 10))}
+                    placeholder="10-Digit Mobile *"
+                    className="w-full min-h-[44px] text-xs px-3 py-2.5 rounded-xl border border-[#E8DFC8] bg-[#FAF7F2] text-stone-900 focus:outline-hidden focus:ring-2 focus:ring-emerald-600"
+                  />
                 </div>
                 <input
                   type="text"
+                  maxLength={200}
                   value={notes}
                   onChange={(e) => setNotes(e.target.value)}
-                  placeholder="Optional celebration or seating request (e.g. Birthday table, window corner)"
-                  className="w-full text-xs px-3.5 py-2 bg-[#FAF7F2] border border-[#E8DFC8] rounded-xl text-slate-900 focus:outline-hidden focus:ring-2 focus:ring-emerald-700"
+                  placeholder="Special request (window seat, birthday, etc.)"
+                  className="w-full min-h-[44px] text-xs px-3 py-2.5 rounded-xl border border-[#E8DFC8] bg-[#FAF7F2] text-stone-900 focus:outline-hidden focus:ring-2 focus:ring-emerald-600"
                 />
               </div>
-
-              {errorMsg && (
-                <div className="p-3 bg-rose-50 border border-rose-200 text-rose-800 rounded-xl text-xs font-bold flex items-center gap-2">
-                  <AlertCircle className="w-4 h-4 shrink-0" />
-                  <span>{errorMsg}</span>
-                </div>
-              )}
-
-              <button
-                type="submit"
-                disabled={isSubmitting || !selectedTable || visibleSlots.length === 0}
-                className="w-full py-3.5 bg-emerald-700 hover:bg-emerald-800 text-white font-display font-black text-xs sm:text-sm uppercase tracking-wider rounded-2xl shadow-lg transition flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
-              >
-                {isSubmitting ? (
-                  <>
-                    <Loader2 className="w-4 h-4 animate-spin" />
-                    <span>Confirming Table #{selectedTable}...</span>
-                  </>
-                ) : selectedTable ? (
-                  <span>
-                    Confirm Pre-Booking for Table #{selectedTable} ({timeSlot})
-                  </span>
-                ) : (
-                  <span>Select an Available Table Above</span>
-                )}
-              </button>
             </form>
           )}
         </div>
+
+        {/* Sticky Bottom Bar (Page 6 Wireframe) */}
+        {!confirmedBooking && (
+          <div className="p-4 bg-white border-t border-[#E8DFC8] flex items-center justify-between gap-4">
+            <div>
+              <p className="text-[11px] font-bold text-stone-500 uppercase tracking-wider">
+                Booking amount
+              </p>
+              <p className="text-xl font-black text-stone-900">
+                {minBookingAmount > 0 ? `₹${minBookingAmount}` : 'Free'}
+              </p>
+            </div>
+            <button
+              type="submit"
+              form="table-booking-form"
+              disabled={isSubmitting || !selectedTable}
+              className="flex-1 max-w-[230px] h-12 bg-emerald-700 hover:bg-emerald-800 disabled:bg-stone-300 disabled:cursor-not-allowed text-white font-black text-sm rounded-2xl shadow-md transition flex items-center justify-center gap-2 cursor-pointer"
+            >
+              {isSubmitting ? (
+                <Loader2 className="w-4 h-4 animate-spin" />
+              ) : (
+                <span>{minBookingAmount > 0 ? 'Pay & Confirm' : 'Confirm Table'}</span>
+              )}
+            </button>
+          </div>
+        )}
       </div>
     </div>
   );
