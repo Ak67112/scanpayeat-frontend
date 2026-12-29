@@ -178,6 +178,11 @@ export default function ShopMenuPage() {
       verifiedTable ||
       stealthInfo?.table ||
       (pathToken ? decodeTableToken(effectiveSlug, pathToken).table : null);
+    // Skip recording scan when owner opens a preview/test link
+    if (searchParams?.get('preview') === '1') {
+      return;
+    }
+
     const sessionKey = `hk_scanned_${effectiveSlug}_${resolvedTable || 'counter'}`;
 
     // Prevent repeated scan calls in the same tab session
@@ -732,9 +737,13 @@ export default function ShopMenuPage() {
         {filteredProducts.length === 0 ? (
           <div className="text-center py-20 bg-white rounded-3xl border border-stone-200 p-8 shadow-xs">
             <Store className="w-14 h-14 text-stone-300 mx-auto mb-3" />
-            <h3 className="text-lg font-black text-slate-900 font-display">No Dishes Found</h3>
+            <h3 className="text-lg font-black text-slate-900 font-display">
+              {products.length === 0 ? 'Menu Coming Soon' : 'No Dishes Found'}
+            </h3>
             <p className="text-xs text-stone-500 mt-1 max-w-sm mx-auto">
-              {searchQuery
+              {products.length === 0
+                ? 'This restaurant is currently setting up its menu. Please check back shortly or contact the counter.'
+                : searchQuery
                 ? `No dishes matched "${searchQuery}". Try a different keyword.`
                 : 'No dishes currently listed in this category.'}
             </p>

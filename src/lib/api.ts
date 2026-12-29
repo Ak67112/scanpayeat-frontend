@@ -443,6 +443,32 @@ export const publicApi = {
 
 // ================= SHOPKEEPER API =================
 export const shopkeeperApi = {
+  async createManualOrder(data: {
+    branchId?: number;
+    orderType: 'DINE_IN' | 'TAKEAWAY';
+    tableNumber?: string;
+    paymentMethod: 'CASH' | 'UPI' | 'CARD' | 'COUNTER';
+    paymentStatus: 'PAID' | 'PENDING';
+    markCompleted?: boolean;
+    applyPackingCharge?: boolean;
+    discountType?: 'FIXED' | 'PERCENT';
+    discountValue?: number;
+    customerName?: string;
+    customerPhone?: string;
+    notes?: string;
+    items: Array<{
+      productId: number;
+      quantity: number;
+      selectedOptionIds?: number[];
+      notes?: string;
+    }>;
+  }) {
+    return apiFetch<{ order: Order }>('/api/shop/orders/manual', {
+      method: 'POST',
+      body: JSON.stringify(data),
+    });
+  },
+
   async getCategories() {
     return apiFetch<{ categories: Category[] }>('/api/shop/categories');
   },

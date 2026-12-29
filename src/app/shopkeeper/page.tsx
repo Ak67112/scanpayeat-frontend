@@ -8,6 +8,8 @@ import { Order, OrderStatus, Product, Category, ShopkeeperStats, ShopQrAnalytics
 import { useRouter } from 'next/navigation';
 import ImageCropModal from '../../components/common/ImageCropModal';
 import BranchAndRulesManager from '../../components/shopkeeper/BranchAndRulesManager';
+import ManualPosBilling from '../../components/shopkeeper/ManualPosBilling';
+import { printThermalReceipt } from '../../lib/thermalPrint';
 import { encodeTableToken } from '../../lib/tableCrypto';
 import {
   ChefHat,
@@ -70,7 +72,7 @@ import {
 } from 'lucide-react';
 import { ShopkeeperWallet, WalletTransaction, ShopGatewaySettings, ShopTaxSettings } from '../../types';
 
-type TabView = 'ORDERS' | 'TABLES' | 'PRODUCTS' | 'CATEGORIES' | 'STATS' | 'DISCOUNTS' | 'BRANCH_RULES' | 'PROFILE' | 'WALLET' | 'TAX_SETTINGS';
+type TabView = 'ORDERS' | 'POS_BILLING' | 'TABLES' | 'PRODUCTS' | 'CATEGORIES' | 'STATS' | 'DISCOUNTS' | 'BRANCH_RULES' | 'PROFILE' | 'WALLET' | 'TAX_SETTINGS';
 
 type DashboardFilterKey = 'ALL' | 'NEW' | 'COOKING' | 'READY' | 'COMPLETED';
 
@@ -154,6 +156,7 @@ export default function ShopkeeperDashboard() {
   const [stats, setStats] = useState<ShopkeeperStats | null>(null);
   const [branches, setBranches] = useState<Branch[]>([]);
   const [activeBranchId, setActiveBranchId] = useState<number | null>(null);
+  const [isSocketConnected, setIsSocketConnected] = useState(true);
 
   // QR Scan Analytics state
   const [qrAnalytics, setQrAnalytics] = useState<ShopQrAnalytics | null>(null);
@@ -292,6 +295,13 @@ export default function ShopkeeperDashboard() {
   const handleToggleOrderingStatus = async () => {
     const currentStatus = (shopProfile as any).isOrderingEnabled !== false;
     const nextStatus = !currentStatus;
+    if (
+      !nextStatus &&
+      typeof window !== 'undefined' &&
+      !window.confirm('Pause incoming online orders? Customers scanning QR codes will not be able to place new orders until you turn Orders ON again.')
+    ) {
+      return;
+    }
     setIsTogglingOrdering(true);
     try {
       await shopkeeperApi.updateOrderingStatus(nextStatus);
@@ -963,6 +973,11 @@ export default function ShopkeeperDashboard() {
 
     joinShopRoom(user.shopId);
     const socket = getSocket();
+    setIsSocketConnected(Boolean(socket.connected));
+    const onConnect = () => setIsSocketConnected(true);
+    const onDisconnect = () => setIsSocketConnected(false);
+    socket.on('connect', onConnect);
+    socket.on('disconnect', onDisconnect);
 
     const handleNewOrder = (orderData: any) => {
       // REQUIREMENT: Notification only comes for kitchen AFTER payment is PAID!
@@ -2153,6 +2168,26 @@ export default function ShopkeeperDashboard() {
           )}
         </button>
 
+        <button
+          onClick={() => {
+            setActiveTab('POS_BILLING');
+            setIsMobileSidebarOpen(false);
+          }}
+          className={`w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-xs font-bold transition cursor-pointer ${
+            activeTab === 'POS_BILLING'
+              ? 'bg-emerald-600 text-white shadow-md shadow-emerald-900/20'
+              : 'text-slate-300 hover:bg-slate-800/70 hover:text-white'
+          }`}
+        >
+          <div className="flex items-center space-x-3">
+            <Receipt className="w-4 h-4 text-emerald-400" />
+            <span>Manual Billing (POS)</span>
+          </div>
+          <span className="px-2 py-0.5 rounded-full text-[10px] font-black bg-emerald-500/20 text-emerald-300">
+            58mm
+          </span>
+        </button>
+
         {/* Dining Tables & QRs Sidebar Button */}
         {(shopProfile as any)?.hasDining !== false && (
           <button
@@ -2251,11 +2286,16 @@ export default function ShopkeeperDashboard() {
           }`}
         >
           <div className="flex items-center space-x-3">
-            <Gift className="w-4 h-4 text-amber-400" />
+            <Gift className={`w-4 h-4 ${activeTab === 'DISCOUNTS' ? 'text-white' : 'text-amber-400'}`} />
             <span>Offers & Discounts</span>
           </div>
           {rewardRule?.isActive && (
-            <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
+            <span
+              title="Milestone reward active"
+              className="px-1.5 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 text-[9px] font-black uppercase tracking-wider"
+            >
+              ON
+            </span>
           )}
         </button>
 
@@ -2467,30 +2507,31 @@ export default function ShopkeeperDashboard() {
       <div className="flex-1 flex flex-col min-w-0 overflow-y-auto">
         {/* Top Header Bar */}
         <header className="bg-white border-b border-slate-200 px-4 sm:px-6 py-3.5 sticky top-0 z-40 shadow-xs">
-          <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-3 sm:gap-4">
-            {/* Left: Mobile hamburger + Title + Profile Menu on mobile */}
-            <div className="flex items-center justify-between xl:justify-start gap-3 min-w-0">
-              <div className="flex items-center space-x-3 min-w-0">
+          <div className="flex flex-col gap-3">
+            {/* Row 1: Title & Global Controls (Consistent across all screens) */}
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex items-start space-x-3 min-w-[220px] flex-1">
                 <button
                   onClick={() => setIsMobileSidebarOpen(true)}
-                  className="lg:hidden p-2 rounded-xl text-slate-600 hover:text-slate-900 hover:bg-slate-100 border border-slate-200 shrink-0"
+                  className="lg:hidden p-2 rounded-xl text-slate-600 hover:text-slate-900 hover:bg-slate-100 border border-slate-200 shrink-0 mt-0.5"
                   aria-label="Open sidebar menu"
                 >
                   <Menu className="w-5 h-5" />
                 </button>
 
                 <div className="min-w-0">
-                  <div className="flex items-center space-x-2">
+                  <div className="flex items-center flex-wrap gap-x-2 gap-y-0.5">
                     <span className="text-xs font-bold text-amber-600 uppercase tracking-wide shrink-0">
                       Kitchen Display
                     </span>
                     <span className="text-slate-300 shrink-0">•</span>
-                    <span className="text-xs font-medium text-slate-500 hidden sm:inline truncate">
+                    <span className="text-xs font-medium text-slate-500">
                       {activeTab === 'ORDERS' && 'Live Incoming Order Tickets'}
-                      {activeTab === 'TABLES' && 'Physical Dining Tables & Tamper-Proof QRs'}
-                      {activeTab === 'PRODUCTS' && 'Menu Items & Stock Controls'}
-                      {activeTab === 'CATEGORIES' && 'Menu Groupings & Order'}
-                      {activeTab === 'STATS' && "Today, This Week & This Month's Sales Breakdown"}
+                      {activeTab === 'POS_BILLING' && 'Walk-In Counter Billing & 58mm/80mm Thermal Print'}
+                      {activeTab === 'TABLES' && 'Physical Dining Tables & Encrypted QRs'}
+                      {activeTab === 'PRODUCTS' && 'Dishes, Pricing & Stock Controls'}
+                      {activeTab === 'CATEGORIES' && 'Menu Groupings & Sort Order'}
+                      {activeTab === 'STATS' && 'Daily, Weekly & Monthly Revenue'}
                       {activeTab === 'DISCOUNTS' && 'Milestone Rewards & Promo Coupon Codes'}
                       {activeTab === 'BRANCH_RULES' && 'Multi-Branch, Customizations, Packing & Table Photos'}
                       {activeTab === 'PROFILE' && 'Store Logo, Ambience Photos & Restaurant Story'}
@@ -2498,16 +2539,17 @@ export default function ShopkeeperDashboard() {
                       {activeTab === 'TAX_SETTINGS' && 'Restaurant GSTIN & Tax Rates'}
                     </span>
                   </div>
-                  <h1 className="text-lg sm:text-2xl font-black text-slate-900 mt-0.5 truncate">
-                    {activeTab === 'ORDERS' && 'Live Kitchen Orders (KDS)'}
-                    {activeTab === 'TABLES' && 'Dining Tables & Standees'}
-                    {activeTab === 'PRODUCTS' && 'Menu Items & Stock Controls'}
-                    {activeTab === 'CATEGORIES' && 'Category Management'}
-                    {activeTab === 'STATS' && 'Sales & Revenue Analytics'}
-                    {activeTab === 'DISCOUNTS' && 'Discounts & Promotional Offers'}
-                    {activeTab === 'BRANCH_RULES' && 'Branches, Customizations & Rules'}
-                    {activeTab === 'PROFILE' && 'Restaurant Profile & Ambience Gallery'}
-                    {activeTab === 'WALLET' && 'Prepaid Wallet & QR Status'}
+                  <h1 className="text-lg sm:text-xl font-black text-slate-900 mt-0.5 leading-snug">
+                    {activeTab === 'ORDERS' && 'Kitchen Orders'}
+                    {activeTab === 'POS_BILLING' && 'Manual Billing (POS)'}
+                    {activeTab === 'TABLES' && 'Dining Tables & QRs'}
+                    {activeTab === 'PRODUCTS' && 'Dishes & Stock'}
+                    {activeTab === 'CATEGORIES' && 'Categories'}
+                    {activeTab === 'STATS' && 'Revenue & Reports'}
+                    {activeTab === 'DISCOUNTS' && 'Offers & Discounts'}
+                    {activeTab === 'BRANCH_RULES' && 'Branches & Rules'}
+                    {activeTab === 'PROFILE' && 'Profile & Ambience'}
+                    {activeTab === 'WALLET' && 'Wallet & QR Status'}
                     {activeTab === 'TAX_SETTINGS' && 'GST & Tax Settings'}
                   </h1>
                 </div>
@@ -2517,193 +2559,286 @@ export default function ShopkeeperDashboard() {
               <div className="lg:hidden shrink-0">
                 {renderProfileDropdown()}
               </div>
-            </div>
 
-            {/* Right: Actions, Search & Desktop Profile Trigger */}
-            <div className="flex items-center gap-2 sm:gap-2.5 flex-wrap justify-start xl:justify-end">
-              {branches.length > 0 && (
-                <select
-                  value={activeBranchId || ''}
-                  onChange={(e) => setActiveBranchId(Number(e.target.value))}
-                  className="h-9 px-3 rounded-xl border border-slate-200 bg-white text-xs font-bold text-slate-800 focus:outline-hidden focus:ring-2 focus:ring-emerald-600"
-                  aria-label="Active Branch"
-                >
-                  {branches.map((br) => (
-                    <option key={br.id} value={br.id}>
-                      Branch: {br.name}
-                    </option>
-                  ))}
-                </select>
-              )}
-              {(activeTab === 'ORDERS' || activeTab === 'PRODUCTS') && (
-                <div className="relative shrink-0">
-                  <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-2.5" />
-                  <input
-                    type="text"
-                    value={searchQuery}
-                    onChange={(e) => {
-                      setSearchQuery(e.target.value);
-                      setOrdersPage(1);
-                      setProductsPage(1);
-                    }}
-                    placeholder={activeTab === 'ORDERS' ? 'Search token, order #...' : 'Search dish...'}
-                    className="text-xs pl-8 pr-3 py-1.5 sm:py-2 bg-slate-50 border border-slate-300 text-slate-900 placeholder:text-slate-400 rounded-xl focus:outline-hidden focus:ring-2 focus:ring-amber-500 w-40 sm:w-52 transition-all"
-                  />
-                </div>
-              )}
-
-              {activeTab === 'PRODUCTS' && (
-                <button
-                  onClick={() => setShowAddProductModal(true)}
-                  className="px-3 py-1.5 sm:py-2 bg-amber-500 hover:bg-amber-600 text-white font-bold text-xs rounded-xl shadow-xs transition flex items-center space-x-1.5 cursor-pointer shrink-0"
-                >
-                  <Plus className="w-4 h-4" />
-                  <span>Add Dish</span>
-                </button>
-              )}
-
-              {activeTab === 'CATEGORIES' && (
-                <button
-                  onClick={() => setShowAddCatModal(true)}
-                  className="px-3 py-1.5 sm:py-2 bg-amber-500 hover:bg-amber-600 text-white font-bold text-xs rounded-xl shadow-xs transition flex items-center space-x-1.5 cursor-pointer shrink-0"
-                >
-                  <Plus className="w-4 h-4" />
-                  <span>Add Category</span>
-                </button>
-              )}
-
-              {/* Pay ON/OFF Toggle */}
-              <button
-                type="button"
-                onClick={handleTogglePaymentMode}
-                disabled={isTogglingPaymentMode}
-                title={
-                  shopProfile.requireOnlinePayment !== false
-                    ? 'Pay ON: Token created ONLY after payment. Click to allow instant tokens.'
-                    : 'Pay OFF: Token created immediately (pay at counter). Click to require payment first.'
-                }
-                className={`px-3 py-1.5 sm:py-2 rounded-xl text-xs font-black transition flex items-center space-x-1.5 cursor-pointer border shrink-0 shadow-xs ${
-                  shopProfile.requireOnlinePayment !== false
-                    ? 'bg-indigo-600 hover:bg-indigo-700 text-white border-indigo-700'
-                    : 'bg-slate-700 hover:bg-slate-800 text-white border-slate-800'
-                }`}
-              >
-                {isTogglingPaymentMode ? (
-                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                ) : (
-                  <CreditCard className="w-3.5 h-3.5" />
+              {/* Consistent Global Controls */}
+              <div className="flex items-center gap-2 flex-wrap justify-start xl:justify-end">
+                {branches.length > 0 && (
+                  <select
+                    value={activeBranchId || ''}
+                    onChange={(e) => setActiveBranchId(Number(e.target.value))}
+                    className="h-9 px-3 rounded-xl border border-slate-200 bg-white text-xs font-bold text-slate-800 focus:outline-hidden focus:ring-2 focus:ring-emerald-600"
+                    aria-label="Active Branch"
+                  >
+                    {branches.map((br) => (
+                      <option key={br.id} value={br.id}>
+                        Branch: {br.name}
+                      </option>
+                    ))}
+                  </select>
                 )}
-                <span>{shopProfile.requireOnlinePayment !== false ? 'Pay ON' : 'Pay OFF'}</span>
-              </button>
 
-              {/* Food Takeaway ON/OFF Toggle */}
-              <button
-                type="button"
-                onClick={handleToggleTakeaway}
-                disabled={isTogglingTakeaway}
-                title={
-                  shopProfile.hasTakeaway !== false
-                    ? 'Food Takeaway is ENABLED. Click to disable.'
-                    : 'Food Takeaway is OFF. Click to enable.'
-                }
-                className={`px-3 py-1.5 sm:py-2 rounded-xl text-xs font-black transition flex items-center space-x-1.5 cursor-pointer border shrink-0 shadow-xs ${
-                  shopProfile.hasTakeaway !== false
-                    ? 'bg-teal-600 hover:bg-teal-700 text-white border-teal-700'
-                    : 'bg-slate-100 hover:bg-slate-200 text-slate-700 border-slate-300'
-                }`}
-              >
-                {isTogglingTakeaway ? (
-                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                ) : (
-                  <ShoppingBag className="w-3.5 h-3.5" />
-                )}
-                <span>{shopProfile.hasTakeaway !== false ? 'Takeaway ON' : 'Takeaway OFF'}</span>
-              </button>
-
-              {/* Kitchen Online Ordering Live Switch */}
-              <button
-                type="button"
-                onClick={handleToggleOrderingStatus}
-                disabled={isTogglingOrdering}
-                title={(shopProfile as any).isOrderingEnabled !== false ? 'Kitchen is Taking Orders (Click to Pause)' : 'Kitchen is Paused (Click to Resume)'}
-                className={`px-3 py-1.5 sm:py-2 rounded-xl text-xs font-black transition flex items-center space-x-1.5 cursor-pointer border shrink-0 shadow-xs ${
-                  (shopProfile as any).isOrderingEnabled !== false
-                    ? 'bg-emerald-600 hover:bg-emerald-700 text-white border-emerald-700 shadow-emerald-600/20'
-                    : 'bg-rose-600 hover:bg-rose-700 text-white border-rose-700 shadow-rose-600/20 animate-pulse'
-                }`}
-              >
-                {isTogglingOrdering ? (
-                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                ) : (
-                  <span className="w-2 h-2 rounded-full bg-white shrink-0" />
-                )}
-                <span>{(shopProfile as any).isOrderingEnabled !== false ? 'Orders ON' : 'Orders PAUSED'}</span>
-              </button>
-
-              <button
-                onClick={handleTestAlerts}
-                title="Test kitchen chime & enable desktop notifications"
-                className={`px-3 py-1.5 sm:py-2 rounded-xl text-xs font-bold transition flex items-center space-x-1.5 cursor-pointer border shrink-0 ${
-                  notificationPermission === 'granted'
-                    ? 'bg-emerald-50 text-emerald-800 border-emerald-200 hover:bg-emerald-100'
-                    : 'bg-amber-50 text-amber-800 border-amber-200 hover:bg-amber-100'
-                }`}
-              >
-                <Bell
-                  className={`w-3.5 h-3.5 ${
-                    hasAudioUnlocked ? 'text-emerald-600' : 'text-amber-600 animate-bounce'
-                  }`}
-                />
-                <span className="hidden xl:inline">
-                  {notificationPermission === 'granted' ? 'Alerts Active' : 'Test Kitchen Chime'}
-                </span>
-                <span
-                  className={`w-2 h-2 rounded-full ${
-                    notificationPermission === 'granted'
-                      ? 'bg-emerald-500'
-                      : 'bg-amber-500 animate-ping'
-                  }`}
-                />
-              </button>
-
-              {walletData.wallet && (
+                {/* Pay Switch */}
                 <button
                   type="button"
-                  onClick={() => setActiveTab('WALLET')}
-                  className={`px-3 py-1.5 sm:py-2 rounded-xl border text-xs font-bold flex items-center gap-2 transition cursor-pointer shrink-0 ${
-                    walletData.wallet.balance < walletData.wallet.minWalletLimit || !walletData.wallet.isQrEnabled
-                      ? 'bg-rose-50 text-rose-800 border-rose-300 hover:bg-rose-100'
-                      : 'bg-emerald-50 text-emerald-800 border-emerald-300 hover:bg-emerald-100'
+                  role="switch"
+                  aria-checked={shopProfile.requireOnlinePayment !== false}
+                  onClick={handleTogglePaymentMode}
+                  disabled={isTogglingPaymentMode}
+                  title={
+                    shopProfile.requireOnlinePayment !== false
+                      ? 'Pay ON: Online payment required before token. Click to switch to Pay OFF.'
+                      : 'Pay OFF: Instant token issued (pay at counter). Click to require online payment.'
+                  }
+                  className={`h-9 px-2.5 rounded-xl text-xs font-extrabold transition flex items-center gap-2 cursor-pointer border shrink-0 ${
+                    shopProfile.requireOnlinePayment !== false
+                      ? 'bg-indigo-50 text-indigo-900 border-indigo-300 hover:bg-indigo-100'
+                      : 'bg-slate-100 text-slate-700 border-slate-300 hover:bg-slate-200'
                   }`}
-                  title="Click to view prepaid wallet details"
                 >
-                  <Wallet className="w-3.5 h-3.5" />
-                  <span className="font-mono font-bold">₹{Number(walletData.wallet.balance).toFixed(2)}</span>
-                  <span className="text-[10px] font-extrabold uppercase px-1.5 py-0.5 rounded-full bg-white/80 shadow-2xs">
-                    {walletData.wallet.balance < walletData.wallet.minWalletLimit
-                      ? 'Low Limit'
-                      : !walletData.wallet.isQrEnabled
-                      ? 'QR Paused'
-                      : 'QR Active'}
+                  <span
+                    className={`w-7 h-4 rounded-full relative transition-colors ${
+                      shopProfile.requireOnlinePayment !== false ? 'bg-indigo-600' : 'bg-slate-400'
+                    }`}
+                  >
+                    <span
+                      className={`absolute top-0.5 w-3 h-3 rounded-full bg-white shadow-xs transition-transform ${
+                        shopProfile.requireOnlinePayment !== false ? 'left-3.5' : 'left-0.5'
+                      }`}
+                    />
                   </span>
+                  <span>{shopProfile.requireOnlinePayment !== false ? 'Pay ON' : 'Pay OFF'}</span>
                 </button>
-              )}
 
-              <button
-                onClick={loadData}
-                title="Refresh Data"
-                className="p-1.5 sm:p-2 text-slate-600 hover:text-slate-900 bg-slate-100 hover:bg-slate-200 rounded-xl transition cursor-pointer shrink-0 border border-slate-200"
-              >
-                <RefreshCw className="w-4 h-4" />
-              </button>
+                {/* Takeaway Switch */}
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={shopProfile.hasTakeaway !== false}
+                  onClick={handleToggleTakeaway}
+                  disabled={isTogglingTakeaway}
+                  title={
+                    shopProfile.hasTakeaway !== false
+                      ? 'Takeaway ON: Customers can pre-order pickup. Click to turn OFF.'
+                      : 'Takeaway OFF: Pickup disabled. Click to turn ON.'
+                  }
+                  className={`h-9 px-2.5 rounded-xl text-xs font-extrabold transition flex items-center gap-2 cursor-pointer border shrink-0 ${
+                    shopProfile.hasTakeaway !== false
+                      ? 'bg-teal-50 text-teal-900 border-teal-300 hover:bg-teal-100'
+                      : 'bg-slate-100 text-slate-700 border-slate-300 hover:bg-slate-200'
+                  }`}
+                >
+                  <span
+                    className={`w-7 h-4 rounded-full relative transition-colors ${
+                      shopProfile.hasTakeaway !== false ? 'bg-teal-600' : 'bg-slate-400'
+                    }`}
+                  >
+                    <span
+                      className={`absolute top-0.5 w-3 h-3 rounded-full bg-white shadow-xs transition-transform ${
+                        shopProfile.hasTakeaway !== false ? 'left-3.5' : 'left-0.5'
+                      }`}
+                    />
+                  </span>
+                  <span>{shopProfile.hasTakeaway !== false ? 'Takeaway ON' : 'Takeaway OFF'}</span>
+                </button>
 
-              {/* Desktop Profile Trigger (hidden on mobile) */}
-              <div className="hidden lg:block shrink-0">
-                {renderProfileDropdown()}
+                {/* Orders Switch */}
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={(shopProfile as any).isOrderingEnabled !== false}
+                  onClick={handleToggleOrderingStatus}
+                  disabled={isTogglingOrdering}
+                  title={
+                    (shopProfile as any).isOrderingEnabled !== false
+                      ? 'Orders ON: Kitchen accepting online orders. Click to pause.'
+                      : 'Orders OFF: Kitchen paused. Click to resume.'
+                  }
+                  className={`h-9 px-2.5 rounded-xl text-xs font-extrabold transition flex items-center gap-2 cursor-pointer border shrink-0 ${
+                    (shopProfile as any).isOrderingEnabled !== false
+                      ? 'bg-emerald-50 text-emerald-900 border-emerald-300 hover:bg-emerald-100'
+                      : 'bg-rose-50 text-rose-800 border-rose-300 hover:bg-rose-100'
+                  }`}
+                >
+                  <span
+                    className={`w-7 h-4 rounded-full relative transition-colors ${
+                      (shopProfile as any).isOrderingEnabled !== false ? 'bg-emerald-600' : 'bg-rose-500'
+                    }`}
+                  >
+                    <span
+                      className={`absolute top-0.5 w-3 h-3 rounded-full bg-white shadow-xs transition-transform ${
+                        (shopProfile as any).isOrderingEnabled !== false ? 'left-3.5' : 'left-0.5'
+                      }`}
+                    />
+                  </span>
+                  <span>{(shopProfile as any).isOrderingEnabled !== false ? 'Orders ON' : 'Orders OFF'}</span>
+                </button>
+
+                {/* Kitchen Chime Button (Consistent across all screens with clear dot) */}
+                <button
+                  type="button"
+                  onClick={handleTestAlerts}
+                  title={
+                    notificationPermission === 'granted'
+                      ? 'Kitchen alerts active — click to test chime'
+                      : 'Click to test kitchen chime & enable sound alerts'
+                  }
+                  className={`h-9 px-2.5 rounded-xl text-xs font-bold transition flex items-center gap-1.5 cursor-pointer border shrink-0 ${
+                    notificationPermission === 'granted' || hasAudioUnlocked
+                      ? 'bg-emerald-50 text-emerald-900 border-emerald-300 hover:bg-emerald-100'
+                      : 'bg-amber-50 text-amber-900 border-amber-300 hover:bg-amber-100'
+                  }`}
+                >
+                  <Bell className="w-3.5 h-3.5 text-amber-600 shrink-0" />
+                  <span className="whitespace-nowrap">
+                    {notificationPermission === 'granted' ? 'Alerts ON' : 'Test Chime'}
+                  </span>
+                  <span
+                    className={`w-2.5 h-2.5 rounded-full shrink-0 ${
+                      notificationPermission === 'granted' || hasAudioUnlocked
+                        ? 'bg-emerald-500'
+                        : 'bg-amber-500'
+                    }`}
+                    title={notificationPermission === 'granted' || hasAudioUnlocked ? 'Sound enabled' : 'Sound muted / not tested'}
+                  />
+                </button>
+
+                {/* Wallet Chip */}
+                {walletData.wallet && (
+                  <button
+                    type="button"
+                    onClick={() => setActiveTab('WALLET')}
+                    className={`h-9 px-2.5 rounded-xl border text-xs font-bold flex items-center gap-1.5 transition cursor-pointer shrink-0 ${
+                      walletData.wallet.minWalletLimit > 0 && walletData.wallet.balance < walletData.wallet.minWalletLimit
+                        ? 'bg-rose-50 text-rose-800 border-rose-300 hover:bg-rose-100'
+                        : !walletData.wallet.isQrEnabled
+                        ? 'bg-amber-50 text-amber-900 border-amber-300 hover:bg-amber-100'
+                        : 'bg-slate-50 text-slate-800 border-slate-200 hover:bg-slate-100'
+                    }`}
+                    title={
+                      walletData.wallet.minWalletLimit > 0 && walletData.wallet.balance < walletData.wallet.minWalletLimit
+                        ? `Low wallet balance (Min ₹${Number(walletData.wallet.minWalletLimit).toFixed(2)} required). Click to top up.`
+                        : 'Wallet balance & QR ordering status'
+                    }
+                  >
+                    <Wallet className="w-3.5 h-3.5 text-emerald-700 shrink-0" />
+                    <span className="font-mono font-bold">₹{Number(walletData.wallet.balance).toFixed(2)}</span>
+                    <span
+                      className={`text-[10px] font-extrabold uppercase px-1.5 py-0.5 rounded-full ${
+                        walletData.wallet.minWalletLimit > 0 && walletData.wallet.balance < walletData.wallet.minWalletLimit
+                          ? 'bg-rose-200 text-rose-900'
+                          : !walletData.wallet.isQrEnabled
+                          ? 'bg-amber-200 text-amber-900'
+                          : 'bg-emerald-100 text-emerald-800'
+                      }`}
+                    >
+                      {walletData.wallet.minWalletLimit > 0 && walletData.wallet.balance < walletData.wallet.minWalletLimit
+                        ? 'Low Balance'
+                        : !walletData.wallet.isQrEnabled
+                        ? 'QR Paused'
+                        : 'QR Ready'}
+                    </span>
+                  </button>
+                )}
+
+                <button
+                  type="button"
+                  onClick={loadData}
+                  title="Refresh Data"
+                  aria-label="Refresh"
+                  className="h-9 px-2.5 text-slate-600 hover:text-slate-900 bg-slate-100 hover:bg-slate-200 rounded-xl transition cursor-pointer shrink-0 border border-slate-200 flex items-center gap-1"
+                >
+                  <RefreshCw className="w-3.5 h-3.5" />
+                  <span className="text-xs font-bold hidden sm:inline">Refresh</span>
+                </button>
+
+                {/* Desktop Profile Trigger (hidden on mobile) */}
+                <div className="hidden lg:block shrink-0">
+                  {renderProfileDropdown()}
+                </div>
               </div>
             </div>
+
+            {/* Row 2: Tab-specific Search & Primary Actions (only on tabs that need them) */}
+            {(activeTab === 'ORDERS' || activeTab === 'PRODUCTS' || activeTab === 'CATEGORIES') && (
+              <div className="flex items-center justify-between gap-2 pt-2 border-t border-slate-100 flex-wrap">
+                {(activeTab === 'ORDERS' || activeTab === 'PRODUCTS') ? (
+                  <div className="relative">
+                    <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-2.5" />
+                    <input
+                      type="text"
+                      value={searchQuery}
+                      onChange={(e) => {
+                        setSearchQuery(e.target.value);
+                        setOrdersPage(1);
+                        setProductsPage(1);
+                      }}
+                      placeholder={activeTab === 'ORDERS' ? 'Search token, order #...' : 'Search dish...'}
+                      className="text-xs pl-8 pr-3 py-1.5 bg-slate-50 border border-slate-300 text-slate-900 placeholder:text-slate-400 rounded-xl focus:outline-hidden focus:ring-2 focus:ring-amber-500 w-56 sm:w-64"
+                    />
+                  </div>
+                ) : (
+                  <div />
+                )}
+
+                {activeTab === 'PRODUCTS' && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (categories.length === 0) {
+                        notifyAction('ERROR', 'Create a Category First', 'Add at least one menu category before adding dishes.');
+                        setShowAddCatModal(true);
+                        return;
+                      }
+                      setShowAddProductModal(true);
+                    }}
+                    className="px-3.5 py-2 bg-amber-500 hover:bg-amber-600 text-white font-bold text-xs rounded-xl shadow-xs transition flex items-center gap-1.5 cursor-pointer shrink-0"
+                  >
+                    <Plus className="w-4 h-4" />
+                    <span>Add Dish</span>
+                  </button>
+                )}
+
+                {activeTab === 'CATEGORIES' && (
+                  <button
+                    type="button"
+                    onClick={() => setShowAddCatModal(true)}
+                    className="px-3.5 py-2 bg-amber-500 hover:bg-amber-600 text-white font-bold text-xs rounded-xl shadow-xs transition flex items-center gap-1.5 cursor-pointer shrink-0"
+                  >
+                    <Plus className="w-4 h-4" />
+                    <span>Add Category</span>
+                  </button>
+                )}
+              </div>
+            )}
           </div>
         </header>
+
+        {/* Empty Menu Go-Live Warning Banner (BUG-002) */}
+        {products.filter((p) => p.isAvailable).length === 0 && (
+          <div className="bg-amber-50 border-b border-amber-200 px-4 sm:px-6 py-2.5 flex items-center justify-between gap-3 text-amber-950 text-xs">
+            <div className="flex items-center gap-2">
+              <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0" />
+              <span>
+                <strong>Menu is empty (0 dishes):</strong> Add categories and dishes before accepting QR orders so diners do not land on an empty menu.
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                if (categories.length === 0) {
+                  setActiveTab('CATEGORIES');
+                  setShowAddCatModal(true);
+                } else {
+                  setActiveTab('PRODUCTS');
+                  setShowAddProductModal(true);
+                }
+              }}
+              className="px-3 py-1 bg-amber-600 hover:bg-amber-700 text-white rounded-lg font-bold shrink-0 text-[11px] cursor-pointer"
+            >
+              {categories.length === 0 ? 'Add Category' : 'Add Dish'}
+            </button>
+          </div>
+        )}
 
         {/* Low Wallet Balance or Paused QR Warning Banner */}
         {walletData.wallet &&
@@ -2875,12 +3010,21 @@ export default function ShopkeeperDashboard() {
                             <span className="px-3 py-1 rounded-full bg-amber-900/40 text-amber-100 text-xs font-bold border border-white/20">
                               {tableCount} Physical Tables
                             </span>
-                            {qrAnalytics && (
-                              <span className="px-3 py-1 rounded-full bg-white/25 text-white text-xs font-extrabold border border-white/30 inline-flex items-center gap-1.5 shadow-2xs">
-                                <Eye className="w-3.5 h-3.5 text-amber-200" />
-                                {qrAnalytics.summary.totalScans} Total Scans ({qrAnalytics.summary.scansToday} today)
-                              </span>
-                            )}
+                            {qrAnalytics && (() => {
+                              const tableScansSum = (qrAnalytics.tables || []).reduce(
+                                (sum, t) => sum + (t.scans || 0),
+                                0
+                              );
+                              const todayTableScans =
+                                qrAnalytics.summary.tableScansToday ??
+                                (tableScansSum === 0 ? 0 : qrAnalytics.summary.scansToday);
+                              return (
+                                <span className="px-3 py-1 rounded-full bg-white/25 text-white text-xs font-extrabold border border-white/30 inline-flex items-center gap-1.5 shadow-2xs">
+                                  <Eye className="w-3.5 h-3.5 text-amber-200" />
+                                  {tableScansSum} Table Scans ({todayTableScans} today)
+                                </span>
+                              );
+                            })()}
                           </div>
                           <h2 className="text-xl sm:text-3xl font-black font-display tracking-tight text-white">
                             Dining Room Tables &amp; Encrypted QRs
@@ -2902,7 +3046,7 @@ export default function ShopkeeperDashboard() {
                             ) : (
                               <Plus className="w-4 h-4 text-amber-600" />
                             )}
-                            <span>+ Add Table #{tableCount + 1}</span>
+                            <span>Add Table #{tableCount + 1}</span>
                           </button>
 
                           <button
@@ -3109,7 +3253,10 @@ export default function ShopkeeperDashboard() {
                                 <p className="text-[10px] font-black text-slate-800 uppercase tracking-wider mt-2">
                                   Scan to Order to Table #{tNum}
                                 </p>
-                                <p className="text-[9px] font-mono text-slate-400 truncate max-w-[220px] mx-auto mt-0.5">
+                                <p
+                                  title={tableUrl}
+                                  className="text-[10px] font-mono text-slate-600 break-all leading-snug max-w-[240px] mx-auto mt-1"
+                                >
                                   {tableUrl}
                                 </p>
                               </div>
@@ -3141,7 +3288,7 @@ export default function ShopkeeperDashboard() {
                               </div>
 
                               <a
-                                href={tableUrl}
+                                href={`${tableUrl}${tableUrl.includes('?') ? '&' : '?'}preview=1`}
                                 target="_blank"
                                 rel="noreferrer"
                                 className="w-full py-2 px-3 bg-slate-900 hover:bg-black text-white font-bold text-xs rounded-xl transition flex items-center justify-center gap-1.5 cursor-pointer shadow-2xs"
@@ -3332,9 +3479,19 @@ export default function ShopkeeperDashboard() {
                       </button>
                     </div>
 
-                    <span className="text-[11px] font-semibold text-slate-400 flex items-center gap-1.5 shrink-0">
-                      <span className="w-2 h-2 rounded-full bg-emerald-500 animate-ping" />
-                      Live Feed
+                    <span
+                      className={`px-2.5 py-1 rounded-full text-[11px] font-extrabold flex items-center gap-1.5 shrink-0 border ${
+                        isSocketConnected
+                          ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
+                          : 'bg-rose-50 text-rose-800 border-rose-200'
+                      }`}
+                    >
+                      <span
+                        className={`w-2 h-2 rounded-full ${
+                          isSocketConnected ? 'bg-emerald-500 animate-pulse' : 'bg-rose-500'
+                        }`}
+                      />
+                      <span>{isSocketConnected ? 'Live' : 'Offline'}</span>
                     </span>
                   </div>
                 </div>
@@ -3445,29 +3602,39 @@ export default function ShopkeeperDashboard() {
                 )}
               </div>
 
-              {filteredOrders.length === 0 ? (
-                <div className="bg-white rounded-3xl p-12 text-center border border-slate-200 shadow-xs space-y-3">
-                  <ChefHat className="w-12 h-12 text-slate-300 mx-auto" />
-                  <h3 className="font-bold text-slate-800 text-base">
-                    No tickets found for selected filters
-                  </h3>
-                  <p className="text-xs text-slate-500 max-w-sm mx-auto">
-                    Try changing your status or date filter above. Orders placed by customers will chime and pop up here in real-time.
-                  </p>
-                  <button
-                    onClick={() => {
-                      setOrderFilter('ALL');
-                      setOrderDatePreset('ALL');
-                      setOrderStartDate('');
-                      setOrderEndDate('');
-                      setSearchQuery('');
-                    }}
-                    className="mt-2 px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold rounded-xl transition cursor-pointer"
-                  >
-                    Reset All Filters
-                  </button>
-                </div>
-              ) : (
+              {filteredOrders.length === 0 ? (() => {
+                const hasActiveFilters =
+                  orderFilter !== 'ALL' ||
+                  orderDatePreset !== 'ALL' ||
+                  searchQuery.trim().length > 0;
+                return (
+                  <div className="bg-white rounded-3xl p-12 text-center border border-slate-200 shadow-xs space-y-3">
+                    <ChefHat className="w-12 h-12 text-slate-300 mx-auto" />
+                    <h3 className="font-bold text-slate-800 text-base">
+                      {hasActiveFilters ? 'No tickets found for selected filters' : 'No orders yet'}
+                    </h3>
+                    <p className="text-xs text-slate-500 max-w-sm mx-auto">
+                      {hasActiveFilters
+                        ? 'Try changing your status or date filter above.'
+                        : 'New orders will appear here in real time with a kitchen chime.'}
+                    </p>
+                    {hasActiveFilters && (
+                      <button
+                        onClick={() => {
+                          setOrderFilter('ALL');
+                          setOrderDatePreset('ALL');
+                          setOrderStartDate('');
+                          setOrderEndDate('');
+                          setSearchQuery('');
+                        }}
+                        className="mt-2 px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold rounded-xl transition cursor-pointer"
+                      >
+                        Reset All Filters
+                      </button>
+                    )}
+                  </div>
+                );
+              })() : (
                 <>
                   {/* View 1: KDS Cards Grid */}
                   {orderViewMode === 'CARDS' && (
@@ -3624,6 +3791,27 @@ export default function ShopkeeperDashboard() {
                                 <span>Mark Paid</span>
                               </button>
                             )}
+                            <button
+                              type="button"
+                              onClick={() =>
+                                printThermalReceipt(
+                                  order,
+                                  {
+                                    name: shopProfile.name || user?.shopName || 'Hotel Kada',
+                                    address: shopProfile.address,
+                                    phone: shopProfile.phone,
+                                    gstEnabled,
+                                    gstNumber,
+                                  },
+                                  '58mm'
+                                )
+                              }
+                              className="px-3 py-2.5 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 font-bold text-xs rounded-xl border border-emerald-200 transition cursor-pointer flex items-center gap-1 shrink-0"
+                              title="Print 58mm Thermal Receipt"
+                            >
+                              <Printer className="w-3.5 h-3.5" />
+                              <span>Print</span>
+                            </button>
                             <button
                               type="button"
                               onClick={() => setSelectedReceiptOrder(order)}
@@ -3974,6 +4162,26 @@ export default function ShopkeeperDashboard() {
           {/* ================= VIEW: PRODUCTS & STOCK ================= */}
           {activeTab === 'PRODUCTS' && (
             <div className="space-y-4">
+              {categories.length === 0 && (
+                <div className="bg-white rounded-2xl border border-amber-200 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <div className="flex items-center gap-2.5 text-xs text-amber-950">
+                    <Layers className="w-4 h-4 text-amber-600 shrink-0" />
+                    <span>
+                      <strong>No categories created yet.</strong> Create a category first (e.g. Starters, Biryani, Beverages) before adding dishes.
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setActiveTab('CATEGORIES');
+                      setShowAddCatModal(true);
+                    }}
+                    className="px-3.5 py-2 bg-amber-500 hover:bg-amber-600 text-white font-bold text-xs rounded-xl cursor-pointer shrink-0"
+                  >
+                    + Create First Category
+                  </button>
+                </div>
+              )}
               {/* Category Filter Pills */}
               <div className="flex items-center space-x-2 overflow-x-auto pb-1 bg-white p-3 rounded-2xl border border-slate-200 scrollbar-none">
                 <button
@@ -4368,13 +4576,17 @@ export default function ShopkeeperDashboard() {
 
                   <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-xs">
                     <span className="text-xs font-bold text-slate-500 uppercase tracking-wider">
-                      Current Token Number
+                      {stats?.currentToken && stats.currentToken > 0 ? 'Current Token Number' : 'Next Token Number'}
                     </span>
                     <p className="text-3xl font-black text-slate-900 mt-2 font-mono">
-                      {stats?.currentToken ? `#${stats.currentToken}` : 'A100'}
+                      {stats?.currentToken && stats.currentToken > 0
+                        ? `#${String(stats.currentToken).padStart(2, '0')}`
+                        : '—'}
                     </p>
                     <p className="text-[11px] text-slate-500 font-semibold mt-1">
-                      Daily sequential counter
+                      {stats?.currentToken && stats.currentToken > 0
+                        ? 'Daily sequential counter (resets at 4:00 AM)'
+                        : 'Resets at 4:00 AM • Next order gets #01'}
                     </p>
                   </div>
 
@@ -4750,12 +4962,32 @@ export default function ShopkeeperDashboard() {
                         min="1"
                         required
                         value={rewardRule?.milestoneCount || 10}
-                        onChange={(e) =>
-                          setRewardRule((r: any) => ({
-                            ...r,
-                            milestoneCount: parseInt(e.target.value, 10) || 10,
-                          }))
-                        }
+                        onChange={(e) => {
+                          const nextN = Math.max(1, parseInt(e.target.value, 10) || 10);
+                          const mod100 = nextN % 100;
+                          const suffix =
+                            mod100 >= 11 && mod100 <= 13
+                              ? 'th'
+                              : nextN % 10 === 1
+                              ? 'st'
+                              : nextN % 10 === 2
+                              ? 'nd'
+                              : nextN % 10 === 3
+                              ? 'rd'
+                              : 'th';
+                          const autoTitle = `Today's ${nextN}${suffix} Customer Celebration Reward`;
+                          setRewardRule((r: any) => {
+                            const prevTitle = r?.title || '';
+                            const isDefaultTitle =
+                              !prevTitle ||
+                              /^Today's \d+(st|nd|rd|th) Customer (Special )?Celebration Reward$/i.test(prevTitle);
+                            return {
+                              ...r,
+                              milestoneCount: nextN,
+                              ...(isDefaultTitle ? { title: autoTitle } : {}),
+                            };
+                          });
+                        }}
                         placeholder="e.g. 10 (10th Customer)"
                         className="w-full px-3.5 py-2.5 text-slate-900 bg-white border border-slate-300 rounded-xl font-mono font-bold text-xs focus:ring-2 focus:ring-amber-500"
                       />
@@ -4820,7 +5052,22 @@ export default function ShopkeeperDashboard() {
                     </label>
                     <input
                       type="text"
-                      value={rewardRule?.title || "Today's 10th Customer Special Celebration Reward"}
+                      value={(() => {
+                        if (rewardRule?.title) return rewardRule.title;
+                        const n = Number(rewardRule?.milestoneCount || 10);
+                        const mod100 = n % 100;
+                        const suffix =
+                          mod100 >= 11 && mod100 <= 13
+                            ? 'th'
+                            : n % 10 === 1
+                            ? 'st'
+                            : n % 10 === 2
+                            ? 'nd'
+                            : n % 10 === 3
+                            ? 'rd'
+                            : 'th';
+                        return `Today's ${n}${suffix} Customer Celebration Reward`;
+                      })()}
                       onChange={(e) =>
                         setRewardRule((r: any) => ({ ...r, title: e.target.value }))
                       }
@@ -5651,6 +5898,30 @@ export default function ShopkeeperDashboard() {
                 </div>
               </div>
             </div>
+          )}
+
+          {/* ================= MANUAL POS BILLING ================= */}
+          {activeTab === 'POS_BILLING' && (
+            <ManualPosBilling
+              products={products}
+              categories={categories}
+              activeBranchId={activeBranchId}
+              branches={branches}
+              hotelHeader={{
+                name: shopProfile.name || user?.shopName || 'Hotel Kada',
+                address: shopProfile.address,
+                phone: shopProfile.phone,
+                gstEnabled,
+                gstNumber,
+              }}
+              taxSettings={taxSettings}
+              hasDining={Boolean((shopProfile as any)?.hasDining)}
+              tableCount={Number((shopProfile as any)?.tableCount || 0)}
+              onOrderCreated={(newOrder) => {
+                setOrders((prev) => [newOrder, ...prev]);
+              }}
+              onNotify={(type, title, message) => notifyAction(type, title, message)}
+            />
           )}
 
           {/* ================= BRANCHES & RULES ================= */}

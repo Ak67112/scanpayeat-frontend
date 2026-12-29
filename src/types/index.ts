@@ -92,6 +92,7 @@ export interface ShopQrAnalytics {
   summary: {
     totalScans: number;
     scansToday: number;
+    tableScansToday?: number;
     scansWeek: number;
     scansMonth: number;
     counterScans: number;
