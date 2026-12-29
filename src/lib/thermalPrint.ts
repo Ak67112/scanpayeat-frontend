@@ -11,8 +11,8 @@ export interface ThermalHotelHeader {
   gstEnabled?: boolean;
 }
 
-function escapeHtml(text: string): string {
-  return String(text || '')
+function escapeHtml(text?: string | null): string {
+  return String(text ?? '')
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;')
